@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { setSeriesExclusions } from '../api/bookHooks'
 import { api, errorMessage } from '../api/client'
+import { providerIds } from '../api/providerIds'
 import { useSeries } from '../api/seriesHooks'
 import { MEDIA_LABELS, MEDIA_TYPES, Permission, type MediaType } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -40,7 +41,14 @@ export function SeriesPage() {
   // Omnibus editions listed in a series are never requested themselves.
   const items = series.books
     .filter((b) => !b.collection?.length)
-    .map((b) => ({ foreignId: b.foreignId, title: b.title, position: b.seriesPosition, media: b.media, excluded: b.excluded }))
+    .map((b) => ({
+      foreignId: b.foreignId,
+      providerIds: providerIds(b),
+      title: b.title,
+      position: b.seriesPosition,
+      media: b.media,
+      excluded: b.excluded,
+    }))
   const canRequest = can(Permission.Request) && items.some((b) => MEDIA_TYPES.some((t) => isRequestable(b.media[t].status)))
   const authors = series.authors ?? []
 

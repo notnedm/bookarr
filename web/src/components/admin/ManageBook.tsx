@@ -1,4 +1,4 @@
-import { ArrowPathIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, UserIcon } from '@heroicons/react/24/outline'
+import { ArrowPathIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, UserIcon } from '@heroicons/react/24/outline'
 import { useState, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { api } from '../../api/client'
@@ -13,6 +13,7 @@ import { formatBytes, formatRelativeTime } from '../ui/format'
 import { ConfirmDialog } from '../ui/Modal'
 import { EventBadge } from './EventBadge'
 import { ReleasesModal } from './ReleasesModal'
+import { RenameFilesModal } from './RenameFilesModal'
 import { useAction } from './useAction'
 
 /** Library management for one book. */
@@ -34,7 +35,9 @@ function AddToLibrary({ book }: { book: BookDTO }) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    void run('add', () => api.post('library', { foreignId: book.foreignId, mediaTypes: types, monitored, search }), `Added "${book.title}"`)
+    // Pins the records on screen, so the server cannot resolve to another edition.
+    const providerIds = { openLibraryId: book.openLibraryId, hardcoverId: book.hardcoverId, googleId: book.googleId, asin: book.audiobook?.asin }
+    void run('add', () => api.post('library', { foreignId: book.foreignId, mediaTypes: types, monitored, search, providerIds }), `Added "${book.title}"`)
   }
 
   return (
@@ -63,6 +66,7 @@ function Managed({ book, bookId }: { book: BookDTO; bookId: number }) {
   const history = useSWR<HistoryDTO[]>(`library/${bookId}/history`)
   const { busy, run } = useAction()
   const [removing, setRemoving] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
 
   return (
@@ -80,6 +84,10 @@ function Managed({ book, bookId }: { book: BookDTO; bookId: number }) {
             <ArrowPathIcon />
             Refresh metadata
           </Button>
+          <Button variant="secondary" disabled={!!busy} onClick={() => setRenaming(true)}>
+            <PencilSquareIcon />
+            Rename files
+          </Button>
           <Button
             variant="danger"
             onClick={() => {
@@ -93,6 +101,7 @@ function Managed({ book, bookId }: { book: BookDTO; bookId: number }) {
         </div>
       </div>
 
+      <RenameFilesModal bookId={bookId} open={renaming} onClose={() => setRenaming(false)} />
       <ConfirmDialog
         open={removing}
         title="Remove from library"

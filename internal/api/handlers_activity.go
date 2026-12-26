@@ -195,7 +195,7 @@ func (s *Server) historyDTOs(ctx context.Context, events []store.HistoryEvent) (
 			out[i].BookTitle = b.Title
 		}
 		if u, ok := users[e.UserID]; ok {
-			dto := userDTO(u, ownerID)
+			dto := userRefDTO(u, ownerID)
 			out[i].User = &dto
 		}
 	}

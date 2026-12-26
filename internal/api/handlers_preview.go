@@ -2,6 +2,7 @@ package api
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -190,15 +191,32 @@ func (s *Server) handlePreviewResource(w http.ResponseWriter, r *http.Request) {
 	}
 	defer body.Close()
 	contentType := preview.ContentType(entry.Name)
+	// Chapters get the reader's settings; everything else is streamed as it is.
+	content, length := io.Reader(body), entry.UncompressedSize64
+	if (strings.HasPrefix(contentType, "text/html") || contentType == "application/xhtml+xml") && length <= preview.MaxStyledSize {
+		doc := make([]byte, length)
+		if _, err := io.ReadFull(body, doc); err != nil {
+			s.previewError(w, file.ID, err)
+			return
+		}
+		parts := preview.ParseReaderSettings(r.URL.Query().Get("rs")).Apply(doc)
+		readers := make([]io.Reader, len(parts))
+		length = 0
+		for i, part := range parts {
+			readers[i] = bytes.NewReader(part)
+			length += uint64(len(part))
+		}
+		content = io.MultiReader(readers...)
+	}
 	h := w.Header()
 	previewHeaders(h, contentType, previewCSP+"; sandbox")
-	h.Set("Content-Length", strconv.FormatUint(entry.UncompressedSize64, 10))
+	h.Set("Content-Length", strconv.FormatUint(length, 10))
 	if strings.HasPrefix(contentType, "font/") {
 		// Fonts are CORS requests, and the sandboxed document has no origin.
 		h.Set("Access-Control-Allow-Origin", "*")
 	}
 	// A failed copy cannot be reported: the status is out.
-	_, _ = io.Copy(w, body)
+	_, _ = io.Copy(w, content)
 }
 
 func (s *Server) handlePreviewPDF(w http.ResponseWriter, r *http.Request) {

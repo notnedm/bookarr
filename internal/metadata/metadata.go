@@ -56,6 +56,8 @@ type Service struct {
 	logger *slog.Logger
 	cache  *cache
 
+	curated curatedCache
+
 	mu    sync.RWMutex
 	cfg   Config
 	gen   string // fingerprint of cfg, part of every cache key
@@ -121,8 +123,11 @@ func (q searchQuery) request(url string) request {
 
 type provider struct {
 	name   string
+	prefix string // of its foreign IDs
 	src    source
 	search func(*Service, context.Context, Config, searchQuery) ([]*candidate, error)
+	get    func(*Service, context.Context, Config, string) (*candidate, error)
+	pinned func(model.ProviderIDs) string
 }
 
 // providers is in merge-precedence order.
@@ -236,27 +241,21 @@ func (s *Service) searchClusters(ctx context.Context, cfg Config, sq searchQuery
 // enabled providers and enriched with Audible audiobook details and, for
 // omnibus editions, the works they collect.
 func (s *Service) Get(ctx context.Context, foreignID string) (*model.Work, error) {
+	return s.GetPinned(ctx, foreignID, model.ProviderIDs{})
+}
+
+// GetPinned is Get for a record the caller has already seen: a provider named
+// in pins contributes exactly that record instead of a search match. A pin of
+// foreignID's own provider is ignored, as is (in favour of a search) a pinned
+// record of another format than foreignID's.
+func (s *Service) GetPinned(ctx context.Context, foreignID string, pins model.ProviderIDs) (*model.Work, error) {
 	prefix, id, ok := strings.Cut(foreignID, ":")
-	if !ok {
+	i := slices.IndexFunc(providers, func(p provider) bool { return p.prefix == prefix })
+	if !ok || i < 0 {
 		return nil, ErrNotFound
 	}
 	cfg := s.config()
-	var (
-		primary *candidate
-		err     error
-	)
-	switch prefix {
-	case "ol":
-		primary, err = s.olWork(ctx, id)
-	case "gb":
-		primary, err = s.gbVolume(ctx, cfg, id)
-	case "hc":
-		primary, err = s.hcBook(ctx, cfg, id)
-	case "audible":
-		primary, err = s.audibleProduct(ctx, cfg, id)
-	default:
-		return nil, ErrNotFound
-	}
+	primary, err := providers[i].get(s, ctx, cfg, id)
 	if err != nil {
 		return nil, fmt.Errorf("metadata: get %s: %w", foreignID, err)
 	}
@@ -272,7 +271,7 @@ func (s *Service) Get(ctx context.Context, foreignID string) (*model.Work, error
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			match, err := s.findMatch(ctx, cfg, p, primary)
+			match, err := s.enrichment(ctx, cfg, p, primary, p.pinned(pins))
 			if err != nil {
 				s.logger.Warn("metadata enrichment failed", "provider", p.name, "id", foreignID, "error", err)
 			}
@@ -296,6 +295,20 @@ func (s *Service) Get(ctx context.Context, foreignID string) (*model.Work, error
 		return nil, err
 	}
 	return &w, nil
+}
+
+// enrichment is the provider's record of want: the pinned one if any, else a
+// search match.
+func (s *Service) enrichment(ctx context.Context, cfg Config, p provider, want *candidate, pin string) (*candidate, error) {
+	if pin != "" {
+		c, err := p.get(s, ctx, cfg, pin)
+		if err != nil || sameFormat(want, c) {
+			return c, err
+		}
+		// Books stored before formats were told apart carry such ids.
+		s.logger.Warn("ignoring pinned record of another format", "provider", p.name, "id", pin, "for", want.w.ForeignID)
+	}
+	return s.findMatch(ctx, cfg, p, want)
 }
 
 // findMatch looks for the provider's record of the book described by want,

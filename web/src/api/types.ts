@@ -52,6 +52,14 @@ export interface Work {
   audiobook?: AudiobookInfo
 }
 
+/** The provider records a work was viewed as, so the server resolves the same one. */
+export interface ProviderIDs {
+  openLibraryId?: string
+  hardcoverId?: string
+  googleId?: string
+  asin?: string
+}
+
 export interface AuthorDetail {
   foreignId: string
   name: string
@@ -245,6 +253,9 @@ export interface UserDTO {
   isOwner: boolean
   requestCount: number
   createdAt: string
+  /** Absent = never. */
+  lastLoginAt?: string
+  lastSeenAt?: string
 }
 
 export type RequestStatus = 'pending' | 'approved' | 'declined' | 'available' | 'failed'

@@ -33,6 +33,9 @@ import { BookPage } from './pages/BookPage'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { DiscoverSubjectPage } from './pages/DiscoverSubjectPage'
 import { DiscoverTrendingPage } from './pages/DiscoverTrendingPage'
+import { DiscoverComicsPage } from './pages/DiscoverComicsPage'
+import { DiscoverSeriesPage } from './pages/DiscoverSeriesPage'
+import { ListenPage } from './pages/ListenPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -72,6 +75,9 @@ export const router = createBrowserRouter(
             { index: true, element: <DiscoverPage /> },
             { path: 'discover/trending', element: <DiscoverTrendingPage /> },
             { path: 'discover/subject/:subject', element: <DiscoverSubjectPage /> },
+            { path: 'discover/comics', element: <DiscoverComicsPage /> },
+            { path: 'discover/series', element: <DiscoverSeriesPage /> },
+            { path: 'listen/:mediaId', element: <ListenPage /> },
             { path: 'search', element: <SearchPage /> },
             { path: 'book/:foreignId', element: <BookPage /> },
             { path: 'author/:foreignId', element: <AuthorPage /> },

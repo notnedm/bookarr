@@ -122,11 +122,11 @@ func (s *Server) requestDTOs(ctx context.Context, requests []store.Request, view
 		out[i] = model.RequestDTO{
 			ID: q.ID, MediaType: q.MediaType, Status: q.Status, Note: q.Note, Kindle: q.Kindle,
 			Book:        bookDTOs[q.BookID],
-			RequestedBy: userDTO(users[q.RequestedBy], ownerID),
+			RequestedBy: userRefDTO(users[q.RequestedBy], ownerID),
 			CreatedAt:   q.CreatedAt, UpdatedAt: q.UpdatedAt,
 		}
 		if u, ok := users[q.ModifiedBy]; ok {
-			dto := userDTO(u, ownerID)
+			dto := userRefDTO(u, ownerID)
 			out[i].ModifiedBy = &dto
 		}
 	}
@@ -259,9 +259,10 @@ func (s *Server) writeCreatedRequests(w http.ResponseWriter, r *http.Request, cr
 func (s *Server) handleCreateRequests(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var body struct {
-		ForeignID  string            `json:"foreignId"`
-		MediaTypes []model.MediaType `json:"mediaTypes"`
-		Kindle     bool              `json:"kindle"`
+		ForeignID   string            `json:"foreignId"`
+		ProviderIDs model.ProviderIDs `json:"providerIds"`
+		MediaTypes  []model.MediaType `json:"mediaTypes"`
+		Kindle      bool              `json:"kindle"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -274,7 +275,7 @@ func (s *Server) handleCreateRequests(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	work, err := s.Metadata.Get(ctx, body.ForeignID)
+	work, err := s.Metadata.GetPinned(ctx, body.ForeignID, body.ProviderIDs)
 	if err != nil {
 		s.failUpstream(w, r, "Metadata lookup failed", err)
 		return
@@ -306,9 +307,10 @@ const (
 func (s *Server) handleBatchRequests(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var body struct {
-		ForeignIDs []string          `json:"foreignIds"`
-		MediaTypes []model.MediaType `json:"mediaTypes"`
-		Kindle     bool              `json:"kindle"`
+		ForeignIDs  []string                     `json:"foreignIds"`
+		ProviderIDs map[string]model.ProviderIDs `json:"providerIds"` // by foreign id
+		MediaTypes  []model.MediaType            `json:"mediaTypes"`
+		Kindle      bool                         `json:"kindle"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -344,7 +346,7 @@ func (s *Server) handleBatchRequests(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			works[i], errs[i] = s.Metadata.Get(ctx, id)
+			works[i], errs[i] = s.Metadata.GetPinned(ctx, id, body.ProviderIDs[id])
 		}()
 	}
 	wg.Wait()

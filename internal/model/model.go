@@ -251,6 +251,17 @@ type UserDTO struct {
 	IsOwner      bool       `json:"isOwner"`
 	RequestCount int        `json:"requestCount"`
 	CreatedAt    time.Time  `json:"createdAt"`
+	LastLoginAt  *time.Time `json:"lastLoginAt,omitempty"`
+	LastSeenAt   *time.Time `json:"lastSeenAt,omitempty"`
+}
+
+// ProviderIDs pins the provider records a work was viewed as, so resolving it
+// again cannot drift to another edition or format.
+type ProviderIDs struct {
+	OpenLibraryID string `json:"openLibraryId,omitempty"`
+	HardcoverID   string `json:"hardcoverId,omitempty"`
+	GoogleID      string `json:"googleId,omitempty"`
+	ASIN          string `json:"asin,omitempty"`
 }
 
 // RequestStatus is the state of a user request.

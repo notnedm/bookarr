@@ -17,6 +17,7 @@ import { Button } from '../components/ui/Button'
 import { EmptyState, Skeleton } from '../components/ui/feedback'
 import { languageName } from '../components/ui/format'
 import { imageSrc } from '../lib/imageSrc'
+import { subjectSlug } from './subjects'
 
 export function BookPage() {
   const { foreignId = '' } = useParams()
@@ -148,7 +149,9 @@ export function BookPage() {
             <ul className="mt-4 flex flex-wrap gap-2">
               {book.genres.map((genre) => (
                 <li key={genre}>
-                  <Badge>{genre}</Badge>
+                  <Link to={`/discover/subject/${encodeURIComponent(subjectSlug(genre))}`} className="rounded-full transition hover:brightness-125">
+                    <Badge>{genre}</Badge>
+                  </Link>
                 </li>
               ))}
             </ul>

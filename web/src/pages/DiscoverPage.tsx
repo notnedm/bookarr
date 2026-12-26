@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import { useBooks, useRequests } from '../api/hooks'
 import { SetupBanner } from '../components/admin/SetupBanner'
 import { Slider } from '../components/book/Slider'
+import { ComicsSection } from '../components/discover/ComicsSection'
+import { SeriesSlider } from '../components/discover/SeriesSlider'
 import { UnboundBanner } from '../components/shelf/UnboundBanner'
 import { SUBJECTS, subjectLabel } from './subjects'
 
@@ -25,6 +27,8 @@ export function DiscoverPage() {
       <BookSlider title="Recently Added" path="discover/recently-added" href="/library?sort=added" emptyMessage="Nothing in the library yet." />
       <RecentRequests />
       <BookSlider title="Trending" path="discover/trending?page=1" href="/discover/trending" />
+      <SeriesSlider />
+      <ComicsSection />
       {SUBJECTS.map((subject) => (
         <BookSlider key={subject} title={subjectLabel(subject)} path={`discover/subject/${subject}?page=1`} href={`/discover/subject/${subject}`} />
       ))}

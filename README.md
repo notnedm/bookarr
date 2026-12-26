@@ -16,7 +16,9 @@ Your users request ebooks and audiobooks; Bookarr finds, downloads and files the
 - Prowlarr sync, quality profiles and language filters
 - Transmission, qBittorrent, SABnzbd and NZBGet, plus manual downloads
 - Series requests, multi-book packs and import review
-- Kindle conversion and in-browser ebook preview
+- Kindle conversion and an in-browser ebook reader with text, font and theme settings
+- Audiobook player with chapters, sleep timer and offline listening (installable app)
+- Discover rows for comics and long-running series
 - Notifications: in-app, email, webhook, ntfy
 - Watchlist, yearly Unbound, Goodreads and StoryGraph import
 - Sign-in with local accounts, Plex or OpenID Connect

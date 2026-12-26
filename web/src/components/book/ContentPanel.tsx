@@ -1,5 +1,6 @@
-import { ArrowDownTrayIcon, EyeIcon, PlusIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, EyeIcon, PlayIcon, PlusIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { apiUrl } from '../../api/client'
 import { MEDIA_LABELS, Permission, type BookDTO, type MediaFileDTO, type MediaType } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
@@ -78,6 +79,12 @@ export function ContentPanel({ book, type, onRequest }: ContentPanelProps) {
       <div className="mt-auto pt-5">
         {media.status === 'available' ? (
           <>
+            {type === 'audiobook' && canDownload && media.mediaId && (
+              <Link to={`/listen/${media.mediaId}`} className={buttonClasses('primary', 'md', 'mb-3 w-full')}>
+                <PlayIcon />
+                Listen
+              </Link>
+            )}
             <ul className="max-h-64 divide-y divide-gray-700 overflow-y-auto rounded-lg border border-gray-700">
               {files.map((file) => {
                 const source = canDownload ? previewSource(file, files) : undefined

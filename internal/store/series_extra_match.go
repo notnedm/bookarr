@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/notnedm/bookarr/internal/metadata"
 	"github.com/notnedm/bookarr/internal/model"
 )
 
@@ -55,6 +56,8 @@ func (b *Book) FillProviderIDs(w *model.Work) {
 
 // MatchWork returns the book among books that is w, or nil. Identifiers are
 // tried from the most to the least specific, then title and first author.
+// Apart from the identical foreign id, nothing matches a book of another format
+// or one naming a different record of the same provider.
 func MatchWork(w *model.Work, books []*Book) *Book {
 	ids := idsOf(w)
 	asin := func(b *Book) string {
@@ -64,15 +67,25 @@ func MatchWork(w *model.Work, books []*Book) *Book {
 		return b.Audiobook.ASIN
 	}
 	same := func(a, b string) bool { return a != "" && a == b }
+	differ := func(a, b string) bool { return a != "" && b != "" && a != b }
+	format := metadata.FormatOf(w.Title, w.Subtitle, w.Series)
+	compatible := func(b *Book) bool {
+		return !differ(ids.openLibrary, b.OpenLibraryID) && !differ(ids.hardcover, b.HardcoverID) &&
+			!differ(ids.google, b.GoogleID) && !differ(ids.asin, asin(b)) &&
+			metadata.FormatOf(b.Title, b.Subtitle, b.Series) == format
+	}
+	// The identity a book is stored under always finds it.
+	if i := slices.IndexFunc(books, func(b *Book) bool { return same(w.ForeignID, b.ForeignID) }); i >= 0 {
+		return books[i]
+	}
 	for _, match := range []func(*Book) bool{
-		func(b *Book) bool { return same(w.ForeignID, b.ForeignID) },
 		func(b *Book) bool { return same(ids.openLibrary, b.OpenLibraryID) },
 		func(b *Book) bool { return same(ids.hardcover, b.HardcoverID) },
 		func(b *Book) bool { return same(ids.google, b.GoogleID) },
 		func(b *Book) bool { return same(ids.isbn13, b.ISBN13) },
 		func(b *Book) bool { return same(ids.asin, asin(b)) },
 	} {
-		if i := slices.IndexFunc(books, match); i >= 0 {
+		if i := slices.IndexFunc(books, func(b *Book) bool { return match(b) && compatible(b) }); i >= 0 {
 			return books[i]
 		}
 	}
@@ -85,7 +98,7 @@ func MatchWork(w *model.Work, books []*Book) *Book {
 	for _, b := range books {
 		t, s := titleKey(b.Title)
 		// Differing colon suffixes keep "Saga: One" and "Saga: Two" apart.
-		if t == title && (s == sub || s == "" || sub == "") && surname(b.Authors) == author {
+		if t == title && (s == sub || s == "" || sub == "") && surname(b.Authors) == author && compatible(b) {
 			return b
 		}
 	}

@@ -28,6 +28,8 @@ type User struct {
 	Permissions  model.Permission
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	LastLoginAt  *time.Time // nil = never
+	LastSeenAt   *time.Time // nil = never
 }
 
 // UserWithCount is a user and the number of requests they have made.
@@ -37,11 +39,13 @@ type UserWithCount struct {
 }
 
 const userCols = `u.id, u.auth_provider, COALESCE(u.plex_id, 0), COALESCE(u.oidc_subject, ''), u.password_hash,
-	u.username, u.email, u.avatar, u.plex_token, u.permissions, u.created_at, u.updated_at`
+	u.username, u.email, u.avatar, u.plex_token, u.permissions, u.created_at, u.updated_at,
+	u.last_login_at, u.last_seen_at`
 
 func userDest(u *User) []any {
 	return []any{&u.ID, &u.AuthProvider, &u.PlexID, &u.OIDCSubject, &u.PasswordHash, &u.Username, &u.Email, &u.Avatar,
-		&u.PlexToken, &u.Permissions, timeCol{&u.CreatedAt}, timeCol{&u.UpdatedAt}}
+		&u.PlexToken, &u.Permissions, timeCol{&u.CreatedAt}, timeCol{&u.UpdatedAt},
+		nullTimeCol{&u.LastLoginAt}, nullTimeCol{&u.LastSeenAt}}
 }
 
 func nullString(s string) any {
@@ -147,6 +151,17 @@ func (s *Store) UpdateUser(ctx context.Context, u *User) error {
 			avatar=?, plex_token=?, permissions=?, updated_at=? WHERE id=?`,
 		u.AuthProvider, nullID(u.PlexID), nullString(u.OIDCSubject), u.PasswordHash, u.Username, u.Email, u.Avatar,
 		u.PlexToken, u.Permissions, formatTime(u.UpdatedAt), u.ID)
+}
+
+// TouchLogin records a successful sign-in, which also counts as activity.
+func (s *Store) TouchLogin(ctx context.Context, userID int64) error {
+	at := formatTime(now())
+	return exec1(ctx, s.DB, `UPDATE users SET last_login_at=?, last_seen_at=? WHERE id=?`, at, at, userID)
+}
+
+// TouchSeen records an authenticated request of the user.
+func (s *Store) TouchSeen(ctx context.Context, userID int64) error {
+	return exec1(ctx, s.DB, `UPDATE users SET last_seen_at=? WHERE id=?`, formatTime(now()), userID)
 }
 
 // DeleteUser removes a user along with their sessions and requests.
