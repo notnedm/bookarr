@@ -1,0 +1,23 @@
+name: PR title
+
+# Pull requests are squash merged with their title as the commit message, and
+# release-please reads those messages to pick the next version.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\([a-z0-9._/-]+\))?!?: .+'
+          if [[ ! "$TITLE" =~ $re ]]; then
+            echo "::error::Title must follow Conventional Commits, e.g. 'fix: handle empty ISBN' or 'feat(ui): add series filter'. Got: $TITLE"
+            exit 1
+          fi
