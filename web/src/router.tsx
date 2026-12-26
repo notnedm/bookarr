@@ -12,6 +12,7 @@ import { ImportPage } from './pages/admin/activity/ImportPage'
 import { ImportReviewPage } from './pages/admin/activity/ImportReviewPage'
 import { QueuePage } from './pages/admin/activity/QueuePage'
 import { WantedPage } from './pages/admin/activity/WantedPage'
+import { AboutSettingsPage } from './pages/admin/settings/AboutSettingsPage'
 import { AcquisitionSettingsPage } from './pages/admin/settings/AcquisitionSettingsPage'
 import { DownloadClientsPage } from './pages/admin/settings/DownloadClientsPage'
 import { GeneralSettingsPage } from './pages/admin/settings/GeneralSettingsPage'
@@ -19,6 +20,7 @@ import { IndexersPage } from './pages/admin/settings/IndexersPage'
 import { JobsPage } from './pages/admin/settings/JobsPage'
 import { MediaManagementPage } from './pages/admin/settings/MediaManagementPage'
 import { MetadataSettingsPage } from './pages/admin/settings/MetadataSettingsPage'
+import { NotificationsSettingsPage } from './pages/admin/settings/NotificationsSettingsPage'
 import { PlexSettingsPage } from './pages/admin/settings/PlexSettingsPage'
 import { ProfilesPage } from './pages/admin/settings/ProfilesPage'
 import { ProwlarrSettingsPage } from './pages/admin/settings/ProwlarrSettingsPage'
@@ -40,7 +42,7 @@ import { SearchPage } from './pages/SearchPage'
 import { SeriesPage } from './pages/SeriesPage'
 import { SetupPage } from './pages/SetupPage'
 import { WatchlistPage } from './pages/WatchlistPage'
-import { WrappedPage } from './pages/WrappedPage'
+import { UnboundPage } from './pages/UnboundPage'
 
 function Root() {
   const status = useStatus().data
@@ -77,7 +79,7 @@ export const router = createBrowserRouter(
             { path: 'library', element: <LibraryPage /> },
             { path: 'requests', element: <RequestsPage /> },
             { path: 'watchlist', element: <WatchlistPage /> },
-            { path: 'wrapped/:year', element: <WrappedPage /> },
+            { path: 'unbound/:year', element: <UnboundPage /> },
             { path: 'profile', element: <ProfilePage /> },
             {
               element: <RequirePermission permission={Permission.ManageLibrary} />,
@@ -123,7 +125,9 @@ export const router = createBrowserRouter(
                     { path: 'download-clients', element: <DownloadClientsPage /> },
                     { path: 'metadata', element: <MetadataSettingsPage /> },
                     { path: 'acquisition', element: <AcquisitionSettingsPage /> },
+                    { path: 'notifications', element: <NotificationsSettingsPage /> },
                     { path: 'jobs', element: <JobsPage /> },
+                    { path: 'about', element: <AboutSettingsPage /> },
                   ],
                 },
               ],

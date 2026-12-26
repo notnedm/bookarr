@@ -78,6 +78,7 @@ jobs:
       - uses: docker/bake-action@v7
         env:
           VERSION: ${{ steps.version.outputs.build }}
+          COMMIT: ${{ github.sha }}
         with:
           source: .
           files: |

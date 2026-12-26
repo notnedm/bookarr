@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrading · Bookarr docs</title>
+  <meta name="description" content="Versioning, image tags, Renovate, release notes and backups.">
+  <meta name="theme-color" content="#101828">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="../index.html"><img src="../assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+<p>Set up</p>
+<ul><li><a href="index.html">Quick start</a></li><li><a href="install.html">Install</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+<p>Use</p>
+<ul><li><a href="settings.html">Settings</a></li><li><a href="requests-and-library.html">Requests and library</a></li><li><a href="reading.html">Reading</a></li><li><a href="notifications.html">Notifications</a></li></ul>
+<p>Maintain</p>
+<ul><li><a href="upgrading.html" aria-current="page">Upgrading</a></li></ul>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Upgrading</h1>
+<p>Back up <code>/config</code>, change the image tag, then run <code>docker compose pull &amp;&amp; docker compose up -d</code>. Database migrations run at startup.</p>
+
+<section id="backup">
+<h2>Back up</h2>
+<ol>
+<li>Stop Bookarr: <code>docker compose stop bookarr</code></li>
+<li>Copy the whole <code>/config</code> directory (<code>bookarr.db</code> and its <code>-wal</code> and <code>-shm</code> files).</li>
+<li>Start it again: <code>docker compose start bookarr</code></li>
+</ol>
+<p>To go back to an older version, restore the backup taken before the upgrade. <code>cache/</code> can be left out.</p>
+</section>
+
+<section id="to-0-3">
+<h2>Upgrading to 0.3</h2>
+<p>Plex users without <code>BOOKARR__AUTH__METHOD</code> must set <code>BOOKARR__AUTH__METHOD=plex</code> first. The default changed to <code>local</code>.</p>
+<p>"Wrapped" is now <strong>Unbound</strong> at <code>/unbound/&lt;year&gt;</code>; old links no longer work.</p>
+</section>
+
+<section id="tags">
+<h2>Image tags</h2>
+<p>Pin <code>X.Y.Z</code>. Images are on <code>ghcr.io/notnedm/bookarr</code> for amd64 and arm64.</p>
+<div class="table">
+<table>
+<caption>Tags</caption>
+<thead><tr><th scope="col">Tag</th><th scope="col">Points to</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>X.Y.Z</code></th><td>One release</td></tr>
+<tr><th scope="row"><code>X.Y</code></th><td>Latest patch of that minor version</td></tr>
+<tr><th scope="row"><code>X</code></th><td>Latest release of that major version</td></tr>
+<tr><th scope="row"><code>latest</code></th><td>Latest release</td></tr>
+<tr><th scope="row"><code>edge</code></th><td>Latest manual build of main</td></tr>
+</tbody>
+</table>
+</div>
+<p>Add <code>-calibre</code> to any tag (<code>0.3.0-calibre</code>, <code>latest-calibre</code>) for Kindle conversion. Releases follow <a href="https://semver.org">semantic versioning</a>.</p>
+</section>
+
+<section id="renovate">
+<h2>Renovate</h2>
+<p>Pin <code>X.Y.Z</code> and let <a href="https://docs.renovatebot.com">Renovate</a> open update pull requests. It reads the tags as semantic versions and keeps the <code>-calibre</code> suffix.</p>
+</section>
+
+<section id="notes">
+<h2>Release notes</h2>
+<p>Read <a href="https://github.com/notnedm/bookarr/releases">GitHub Releases</a> before upgrading, or open <strong>Settings → About</strong>. The sidebar shows "Update available" to managers.</p>
+</section>
+
+      <p class="next"><a href="index.html">Next: back to Quick start</a></p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

@@ -36,6 +36,7 @@ function revalidateLive() {
   void revalidateNotifications()
   void mutate('conversions')
   void mutate('queue')
+  void mutate('badges')
   void mutate(isRequestsKey)
   void mutate(isBookKey)
 }
@@ -80,9 +81,11 @@ export function LiveProvider({ user, children }: { user: UserDTO; children: Reac
           case 'request.updated':
             void mutate(isRequestsKey)
             void mutate(isBookKey)
+            void mutate('badges')
             break
           case 'download.updated':
             void mutate('queue')
+            void mutate('badges')
             break
           default: {
             const conversion = data as ConversionDTO

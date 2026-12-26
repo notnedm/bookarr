@@ -20,7 +20,10 @@ type Config struct {
 	LogFormat string // BOOKARR__LOG__FORMAT text|json, default text
 	APIKey    string // BOOKARR__AUTH__APIKEY, "" = generated on first boot and stored
 	DevMode   bool   // BOOKARR__APP__DEV: CORS for the vite dev server on :5173
-	Env       *Env   // settings overrides and provisioning
+	// UpdateCheck allows asking GitHub for newer releases
+	// (BOOKARR__APP__UPDATECHECK, default true).
+	UpdateCheck bool
+	Env         *Env // settings overrides and provisioning
 	// Conversion holds the process settings of the Kindle conversion queue.
 	Conversion struct {
 		Concurrency int // BOOKARR__CONVERSION__CONCURRENCY, default 1, max 4
@@ -100,6 +103,9 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	if c.DevMode, err = vars.takeBool("BOOKARR__APP__DEV", false); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	if c.UpdateCheck, err = vars.takeBool("BOOKARR__APP__UPDATECHECK", true); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	// Taken before parseEnv, which reads BOOKARR__CONVERSION__* as settings.

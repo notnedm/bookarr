@@ -1,15 +1,18 @@
-import { BookmarkIcon, ExclamationTriangleIcon, SparklesIcon } from '@heroicons/react/24/outline'
-import { useEffect } from 'react'
+import { ArrowUpTrayIcon, BookmarkIcon, ExclamationTriangleIcon, SparklesIcon } from '@heroicons/react/24/outline'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage } from '../api/client'
-import { useShelfCounts, useShelfList, type ShelfSort } from '../api/shelfHooks'
+import { useShelfCounts, useShelfList, useUnboundYears, type ShelfSort } from '../api/shelfHooks'
 import type { ShelfItemDTO, ShelfStatus } from '../api/types'
 import { Pager } from '../components/admin/Pager'
 import { BookCard, BookCardSkeleton } from '../components/book/BookCard'
+import { CoverImage } from '../components/book/CoverImage'
 import { PageHeader } from '../components/layout/PageHeader'
+import { ImportModal } from '../components/shelf/ImportModal'
+import { ShelfButton } from '../components/shelf/ShelfButton'
 import { StarRating } from '../components/shelf/StarRating'
-import { SHELF_LABELS, SHELF_STATUSES, wrappedYear } from '../components/shelf/util'
-import { buttonClasses } from '../components/ui/Button'
+import { SHELF_LABELS, SHELF_STATUSES, isImported, unboundYear } from '../components/shelf/util'
+import { Button, buttonClasses } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/feedback'
 import { Select } from '../components/ui/form'
 import { formatDate } from '../components/ui/format'
@@ -20,7 +23,7 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-4 sm:grid-
 const EMPTY: Record<ShelfStatus, [string, string]> = {
   want: ['Nothing on your list yet', 'Tap the bookmark on any book to remember it for later.'],
   reading: ['Not reading anything', 'Mark a book as Reading to keep track of it here.'],
-  finished: ['No finished books yet', 'Mark books as finished to build your Wrapped.'],
+  finished: ['No finished books yet', 'Mark books as finished to build your Unbound.'],
 }
 
 export function WatchlistPage() {
@@ -30,7 +33,10 @@ export function WatchlistPage() {
   const page = Math.max(1, Number(params.get('page')) || 1)
   const counts = useShelfCounts().data
   const { data, error } = useShelfList(tab, sort, PAGE_SIZE, (page - 1) * PAGE_SIZE)
-  const year = wrappedYear()
+  const years = useUnboundYears().data?.years
+  // This year's when there is something in it, else the newest that has.
+  const year = years?.includes(unboundYear()) ? unboundYear() : years?.[0]
+  const [importing, setImporting] = useState(false)
 
   function update(changes: Record<string, string>) {
     setParams(
@@ -54,6 +60,10 @@ export function WatchlistPage() {
   return (
     <>
       <PageHeader title="Watchlist">
+        <Button variant="secondary" onClick={() => setImporting(true)}>
+          <ArrowUpTrayIcon />
+          Import
+        </Button>
         <Select aria-label="Sort by" value={sort} onChange={(e) => update({ sort: e.target.value, page: '' })}>
           <option value="updated">Recently updated</option>
           <option value="added">Recently added</option>
@@ -61,16 +71,18 @@ export function WatchlistPage() {
         </Select>
       </PageHeader>
 
-      <Link
-        to={`/wrapped/${year}`}
-        className="mb-6 flex items-center gap-3 rounded-xl bg-gradient-to-r from-indigo-600/30 to-purple-600/30 p-4 ring-1 ring-indigo-500/50 transition hover:ring-indigo-400"
-      >
-        <SparklesIcon className="size-8 shrink-0 text-indigo-300" />
-        <span className="min-w-0">
-          <span className="block font-bold text-white">Your {year} Wrapped</span>
-          <span className="block text-sm text-gray-300">Books, pages and hours from your year of reading</span>
-        </span>
-      </Link>
+      {year && (
+        <Link
+          to={`/unbound/${year}`}
+          className="mb-6 flex items-center gap-3 rounded-xl bg-gradient-to-r from-indigo-600/30 to-purple-600/30 p-4 ring-1 ring-indigo-500/50 transition hover:ring-indigo-400"
+        >
+          <SparklesIcon className="size-8 shrink-0 text-indigo-300" />
+          <span className="min-w-0">
+            <span className="block font-bold text-white">Your {year} Unbound</span>
+            <span className="block text-sm text-gray-300">Books, pages and hours from your year of reading</span>
+          </span>
+        </Link>
+      )}
 
       <div role="group" aria-label="Shelf" className="scrollbar-none mb-6 flex gap-6 overflow-x-auto border-b border-gray-700">
         {SHELF_STATUSES.map((status) => (
@@ -115,7 +127,7 @@ export function WatchlistPage() {
           <ul className={GRID}>
             {data.results.map((item) => (
               <li key={item.book.foreignId} className="min-w-0">
-                <BookCard book={{ ...item.book, shelf: item }} />
+                {isImported(item.book.foreignId) ? <ImportedCard item={item} /> : <BookCard book={{ ...item.book, shelf: item }} />}
                 <ShelfInfo item={item} />
               </li>
             ))}
@@ -123,7 +135,21 @@ export function WatchlistPage() {
           <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onChange={(next) => update({ page: String(next) })} />
         </>
       )}
+
+      <ImportModal open={importing} onClose={() => setImporting(false)} />
     </>
+  )
+}
+
+/** An imported book no provider knows: there is no page to link to. */
+function ImportedCard({ item }: { item: ShelfItemDTO }) {
+  return (
+    <div className="relative aspect-[2/3] w-full">
+      <div className="size-full overflow-hidden rounded-xl ring-1 ring-gray-700">
+        <CoverImage title={item.book.title} />
+      </div>
+      <ShelfButton book={{ ...item.book, shelf: item }} className="absolute top-1.5 right-1.5" />
+    </div>
   )
 }
 

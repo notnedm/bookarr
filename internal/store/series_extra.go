@@ -31,6 +31,7 @@ type BookSeries struct {
 	Name        string // of the series
 	Position    string // as published, e.g. "2.5"
 	PositionNum *float64
+	Excluded    bool // left out of series searches and progress
 }
 
 // SeriesMediaRow is one media type of one book of a series.
@@ -39,6 +40,7 @@ type SeriesMediaRow struct {
 	Title       string
 	Position    string
 	PositionNum *float64 // nil when Position is not numeric
+	Excluded    bool
 	Media       BookMedia
 }
 
@@ -159,9 +161,16 @@ func (s *Store) LinkBookSeries(ctx context.Context, bookID int64, v *Series, pos
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO book_series(book_id, series_id, position, position_num) VALUES(?,?,?,?)
-			ON CONFLICT(book_id, series_id) DO UPDATE SET position=excluded.position, position_num=excluded.position_num
-			WHERE excluded.position <> ''`, bookID, v.ID, position, PositionNum(position)); err != nil {
+		// A book takes over an exclusion made under any of its provider ids, also
+		// one it only learns on a later refresh.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO book_series(book_id, series_id, position, position_num, excluded)
+			VALUES(?1,?2,?3,?4, EXISTS(SELECT 1 FROM series_exclusions e JOIN books b ON e.foreign_id IN `+bookProviderIDs+`
+				WHERE e.series_id = ?2 AND b.id = ?1))
+			ON CONFLICT(book_id, series_id) DO UPDATE SET
+				position = COALESCE(NULLIF(excluded.position,''), book_series.position),
+				position_num = CASE excluded.position WHEN '' THEN book_series.position_num ELSE excluded.position_num END,
+				excluded = MAX(book_series.excluded, excluded.excluded)`,
+			bookID, v.ID, position, PositionNum(position)); err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
@@ -171,13 +180,15 @@ func (s *Store) LinkBookSeries(ctx context.Context, bookID int64, v *Series, pos
 	})
 }
 
-// DeleteOrphanSeries removes series that no book belongs to.
+// DeleteOrphanSeries removes series that no book belongs to and that hold no
+// exclusions.
 func (s *Store) DeleteOrphanSeries(ctx context.Context) error {
 	return deleteOrphanSeries(ctx, s.DB)
 }
 
 func deleteOrphanSeries(ctx context.Context, q querier) error {
-	_, err := q.ExecContext(ctx, `DELETE FROM series WHERE NOT EXISTS (SELECT 1 FROM book_series WHERE series_id = series.id)`)
+	_, err := q.ExecContext(ctx, `DELETE FROM series WHERE NOT EXISTS (SELECT 1 FROM book_series WHERE series_id = series.id)
+		AND NOT EXISTS (SELECT 1 FROM series_exclusions WHERE series_id = series.id)`)
 	return err
 }
 
@@ -252,8 +263,8 @@ func (s *Store) SeriesForBooks(ctx context.Context, bookIDs []int64) (map[int64]
 		return nil, err
 	}
 	rows, err := queryAll(ctx, s.DB, func(r scanner, v *BookSeries) error {
-		return r.Scan(&v.BookID, &v.SeriesID, &v.ForeignID, &v.Name, &v.Position, &v.PositionNum)
-	}, `SELECT bs.book_id, s.id, s.foreign_id, s.name, bs.position, bs.position_num
+		return r.Scan(&v.BookID, &v.SeriesID, &v.ForeignID, &v.Name, &v.Position, &v.PositionNum, &v.Excluded)
+	}, `SELECT bs.book_id, s.id, s.foreign_id, s.name, bs.position, bs.position_num, bs.excluded
 		FROM book_series bs JOIN series s ON s.id = bs.series_id
 		WHERE bs.book_id IN (SELECT value FROM json_each(?)) ORDER BY bs.book_id, s.id`, list)
 	for _, v := range rows {
@@ -267,9 +278,9 @@ func (s *Store) SeriesForBooks(ctx context.Context, bookIDs []int64) (map[int64]
 func (s *Store) SeriesMedia(ctx context.Context, seriesID int64, mt model.MediaType) ([]SeriesMediaRow, error) {
 	return queryAll(ctx, s.DB, func(r scanner, v *SeriesMediaRow) error {
 		m := &v.Media
-		return r.Scan(&v.BookID, &v.Title, &v.Position, &v.PositionNum, &m.ID, &m.BookID, &m.MediaType, &m.Monitored,
+		return r.Scan(&v.BookID, &v.Title, &v.Position, &v.PositionNum, &v.Excluded, &m.ID, &m.BookID, &m.MediaType, &m.Monitored,
 			&m.Status, &m.QualityProfileID, &m.RootFolderID, &m.Path, timeCol{&m.AddedAt})
-	}, `SELECT b.id, b.title, bs.position, bs.position_num, m.id, m.book_id, m.media_type, m.monitored, m.status,
+	}, `SELECT b.id, b.title, bs.position, bs.position_num, bs.excluded, m.id, m.book_id, m.media_type, m.monitored, m.status,
 			COALESCE(m.quality_profile_id,0), COALESCE(m.root_folder_id,0), m.path, m.added_at
 		FROM book_series bs JOIN books b ON b.id = bs.book_id JOIN book_media m ON m.book_id = b.id
 		WHERE bs.series_id = ? AND m.media_type = ? ORDER BY `+seriesOrder, seriesID, mt)

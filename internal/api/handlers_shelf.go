@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/shelfimport"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
@@ -18,8 +20,12 @@ func (s *Server) registerShelfRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/me/shelf/counts", own(s.handleShelfCounts))
 	mux.HandleFunc("PUT /api/v1/me/shelf/{foreignId}", own(s.handleShelfPut))
 	mux.HandleFunc("DELETE /api/v1/me/shelf/{foreignId}", own(s.handleShelfDelete))
-	mux.HandleFunc("GET /api/v1/me/wrapped/{year}", own(s.handleWrapped))
-	mux.HandleFunc("GET /api/v1/wrapped/{year}", auth.Require(model.PermManageUsers, s.handleServerWrapped))
+	s.imports = shelfimport.New(s.Store, s.Metadata, s.publish, s.Logger)
+	mux.HandleFunc("POST /api/v1/me/shelf/import", own(s.handleShelfImport))
+	mux.HandleFunc("GET /api/v1/me/shelf/imports/{id}", own(s.handleShelfImportStatus))
+	mux.HandleFunc("GET /api/v1/me/unbound", own(s.handleUnboundYears))
+	mux.HandleFunc("GET /api/v1/me/unbound/{year}", own(s.handleUnbound))
+	mux.HandleFunc("GET /api/v1/unbound/{year}", auth.Require(model.PermManageUsers, s.handleServerUnbound))
 }
 
 func (s *Server) handleShelfList(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +169,8 @@ func (s *Server) handleShelfPut(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var work *model.Work
-	if book == nil {
+	// No provider knows an unmatched import; its snapshot is all there is.
+	if book == nil && !(row.Title != "" && strings.HasPrefix(foreignID, shelfimport.KeyPrefix)) {
 		work, err = s.Metadata.Get(ctx, foreignID)
 		switch {
 		case err != nil && row.Title != "":
@@ -195,9 +202,9 @@ func (s *Server) handleShelfPut(w http.ResponseWriter, r *http.Request) {
 	case book != nil:
 		row.BookID = book.ID
 		b := workFromBook(*book)
-		snapshotShelf(row, &b)
+		row.Snapshot(&b)
 	case work != nil && work.Title != "":
-		snapshotShelf(row, work)
+		row.Snapshot(work)
 	case row.Title == "":
 		s.failUpstream(w, r, "looking up the book", fmt.Errorf("%s has no title", foreignID))
 		return
@@ -225,19 +232,6 @@ func (s *Server) findShelf(ctx context.Context, userID int64, foreignID string, 
 		return &store.ShelfBook{UserID: userID, ForeignID: foreignID}, nil
 	}
 	return row, err
-}
-
-// snapshotShelf copies the metadata the shelf and Wrapped need.
-func snapshotShelf(row *store.ShelfBook, w *model.Work) {
-	row.Title, row.Author, row.CoverURL = w.Title, "", w.CoverURL
-	if len(w.Authors) > 0 {
-		row.Author = w.Authors[0].Name
-	}
-	row.PageCount, row.Genres, row.Series, row.PublishedDate = w.PageCount, w.Genres, w.Series, w.PublishedDate
-	row.DurationSeconds = 0
-	if w.Audiobook != nil {
-		row.DurationSeconds = w.Audiobook.DurationSeconds
-	}
 }
 
 // snapshotWork is the metadata shape of a shelf snapshot.
@@ -314,4 +308,66 @@ func (s *Server) handleShelfDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// maxImportBytes bounds an uploaded library export.
+const maxImportBytes = 10 << 20
+
+// importTimeout is generous: a large library is matched at two lookups a second.
+const importTimeout = 24 * time.Hour
+
+// handleShelfImport reads a Goodreads or StoryGraph export from the multipart
+// part "file" and imports it in the background.
+func (s *Server) handleShelfImport(w http.ResponseWriter, r *http.Request) {
+	// The margin covers the multipart framing.
+	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes+64<<10)
+	form, err := r.MultipartReader()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "expected a multipart upload")
+		return
+	}
+	for {
+		part, err := form.NextPart()
+		if err != nil {
+			writeImportError(w, err, `missing "file" part`)
+			return
+		}
+		if part.FormName() != "file" {
+			continue
+		}
+		file, err := shelfimport.Parse(part)
+		if err != nil {
+			writeImportError(w, err, err.Error())
+			return
+		}
+		job, err := s.imports.Begin(currentUser(r).ID, file)
+		if err != nil {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		s.runBackground(importTimeout, job.Run)
+		writeJSON(w, http.StatusAccepted, map[string]string{"importId": job.ID})
+		return
+	}
+}
+
+// writeImportError answers 413 for an oversized upload, else 400 with msg.
+func writeImportError(w http.ResponseWriter, err error, msg string) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "the file is larger than 10 MiB")
+		return
+	}
+	writeError(w, http.StatusBadRequest, msg)
+}
+
+// handleShelfImportStatus reports one of the caller's imports; the id "latest"
+// names the most recent one.
+func (s *Server) handleShelfImportStatus(w http.ResponseWriter, r *http.Request) {
+	summary, ok := s.imports.Summary(currentUser(r).ID, r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
 }

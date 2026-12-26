@@ -29,13 +29,20 @@ func (s *Server) registerActivityRoutes(mux *http.ServeMux) {
 	s.registerSeriesAcqRoutes(mux)
 }
 
-// handleQueue lists the downloads that are neither imported nor failed.
+// handleQueue lists the downloads that are neither imported nor failed, and the
+// failed ones nobody has retried or removed yet.
 func (s *Server) handleQueue(w http.ResponseWriter, r *http.Request) {
 	downloads, err := s.Store.ActiveDownloads(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	failed, err := s.Store.FailedDownloads(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	downloads = append(downloads, failed...)
 	out, err := s.downloadDTOs(r.Context(), downloads)
 	if err != nil {
 		s.fail(w, r, err)

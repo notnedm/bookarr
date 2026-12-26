@@ -17,6 +17,7 @@ RUN npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24 AS build
 ARG VERSION=dev
+ARG COMMIT
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -26,7 +27,7 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY --from=web /src/internal/webui/static/dist/ ./internal/webui/static/dist/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bookarr ./cmd/bookarr
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/bookarr ./cmd/bookarr
 
 # Image with calibre for EPUB to Kindle conversion:
 #   docker buildx bake --load calibre

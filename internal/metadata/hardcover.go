@@ -139,7 +139,7 @@ func (s *Service) hcPost(ctx context.Context, cfg Config, query string, vars map
 	if scheme, rest, ok := strings.Cut(key, " "); ok && strings.EqualFold(scheme, "Bearer") {
 		key = strings.TrimSpace(rest)
 	}
-	r := q.request(s.hcURL)
+	r := q.request(cfg.hcURL())
 	r.body, r.auth = body, "Bearer "+key
 	return s.fetch(ctx, r, dst)
 }

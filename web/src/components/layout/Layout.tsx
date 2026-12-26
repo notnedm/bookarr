@@ -3,7 +3,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { MAIN_NAV } from './nav'
-import { PendingBadge, Sidebar } from './Sidebar'
+import { NavBadge, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 
 export function Layout() {
@@ -44,11 +44,9 @@ export function Layout() {
           >
             <Icon className="size-6" />
             {label}
-            {to === '/requests' && (
-              <span className="absolute top-0.5 left-1/2 ml-2">
-                <PendingBadge />
-              </span>
-            )}
+            <span className="absolute top-0.5 left-1/2 ml-2">
+              <NavBadge to={to} />
+            </span>
           </NavLink>
         ))}
       </nav>

@@ -24,6 +24,12 @@ func serveJSON(body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, body) }
 }
 
+// testEndpoints points every provider of cfg at base.
+func testEndpoints(cfg Config, base string) Config {
+	cfg.OpenLibraryURL, cfg.GoogleBooksURL, cfg.HardcoverURL, cfg.AudibleURL = base+"/ol", base+"/gb", base+"/hc", base+"/au"
+	return cfg
+}
+
 // newTestService points every provider at one mux.
 func newTestService(t *testing.T, cfg Config, routes map[string]http.HandlerFunc) *Service {
 	t.Helper()
@@ -34,7 +40,7 @@ func newTestService(t *testing.T, cfg Config, routes map[string]http.HandlerFunc
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	s := New(cfg, srv.Client(), slog.New(slog.DiscardHandler))
-	s.olBase, s.gbBase, s.hcURL, s.audibleBase = srv.URL+"/ol", srv.URL+"/gb", srv.URL+"/hc", srv.URL+"/au"
+	s.cfg = testEndpoints(cfg, srv.URL)
 	return s
 }
 
@@ -141,8 +147,7 @@ func TestSearchProviderFailure(t *testing.T) {
 		t.Fatalf("partial failure: %v, %v", ids(works), err)
 	}
 
-	s.SetConfig(Config{EnableGoogleBooks: true, GoogleBooksAPIKey: "s3cret"})
-	s.gbBase = "http://127.0.0.1:0"
+	s.SetConfig(Config{EnableGoogleBooks: true, GoogleBooksAPIKey: "s3cret", GoogleBooksURL: "http://127.0.0.1:0"})
 	_, err = s.Search(context.Background(), Query{Text: "dune"})
 	if err == nil {
 		t.Fatal("want error when every provider fails")
@@ -204,7 +209,7 @@ func TestGetRoutesByPrefix(t *testing.T) {
 		}
 	}
 
-	s.SetConfig(Config{EnableHardcover: true, HardcoverAPIKey: "Bearer tok"})
+	s.SetConfig(Config{EnableHardcover: true, HardcoverAPIKey: "Bearer tok", HardcoverURL: s.cfg.HardcoverURL})
 	w, err = s.Get(ctx, "hc:42")
 	if err != nil {
 		t.Fatal(err)

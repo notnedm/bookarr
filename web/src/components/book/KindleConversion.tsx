@@ -1,4 +1,3 @@
-import { CheckCircleIcon } from '@heroicons/react/24/outline'
 import { useEffect } from 'react'
 import { mutate } from 'swr'
 import { api } from '../../api/client'
@@ -6,13 +5,12 @@ import { useLiveConnected } from '../../api/live'
 import { isActiveConversion, keysStartingWith, useConversions } from '../../api/liveHooks'
 import type { KindleInfo } from '../../api/types'
 import { useAction } from '../admin/useAction'
-import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { ProgressBar, Spinner } from '../ui/feedback'
 
 const FALLBACK_POLL_MS = 15_000
 
-/** Kindle-over-USB state of an ebook, with the calibre conversion action when no existing file works. */
+/** The calibre conversion of an ebook that has no file a Kindle can read over USB, and its progress. */
 export function KindleConversion({ bookId, kindle }: { bookId: number; kindle: KindleInfo }) {
   const { busy, run } = useAction()
   const connected = useLiveConnected()
@@ -61,15 +59,8 @@ export function KindleConversion({ bookId, kindle }: { bookId: number; kindle: K
     )
   }
 
-  if (compatible || job?.status === 'completed')
-    return (
-      <Badge className="mt-3 bg-green-500/10! text-green-300! ring-1 ring-green-500/30">
-        <CheckCircleIcon className="size-4" />
-        Kindle USB ready
-      </Badge>
-    )
-
-  if (!convertible) return null
+  // A usable file is marked in the file list instead.
+  if (compatible || job?.status === 'completed' || !convertible) return null
 
   const error = job?.status === 'failed' ? job.error : kindle.error
   return (

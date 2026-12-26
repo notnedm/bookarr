@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuration · Bookarr docs</title>
+  <meta name="description" content="Every Bookarr environment variable, grouped by purpose.">
+  <meta name="theme-color" content="#101828">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="../index.html"><img src="../assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+<p>Set up</p>
+<ul><li><a href="index.html">Quick start</a></li><li><a href="install.html">Install</a></li><li><a href="configuration.html" aria-current="page">Configuration</a></li></ul>
+<p>Use</p>
+<ul><li><a href="settings.html">Settings</a></li><li><a href="requests-and-library.html">Requests and library</a></li><li><a href="reading.html">Reading</a></li><li><a href="notifications.html">Notifications</a></li></ul>
+<p>Maintain</p>
+<ul><li><a href="upgrading.html">Upgrading</a></li></ul>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Configuration</h1>
+<p>Set variables named <code>BOOKARR__SECTION__KEY</code> (double underscores, upper case) on the container or process. Everything has a default, so an empty environment works.</p>
+
+<section id="rules">
+<h2>Rules</h2>
+<ul>
+<li>Append <code>_FILE</code> to read the value from a file (Docker or Kubernetes secrets). Setting both forms stops startup.</li>
+<li>An empty variable counts as unset.</li>
+<li>Booleans accept <code>true/false/1/0/yes/no</code>; lists are comma separated.</li>
+<li>Unknown <code>BOOKARR__*</code> variables log a warning at startup.</li>
+<li>A setting fixed by a variable is read-only in the UI.</li>
+</ul>
+<details>
+<summary>Example with secrets</summary>
+<div class="code" data-label="secret file example"><pre tabindex="0"><code>BOOKARR__OIDC__CLIENTSECRET_FILE=/run/secrets/oidc_client_secret
+BOOKARR__PROWLARR__APIKEY_FILE=/run/secrets/prowlarr_apikey
+BOOKARR__NOTIFICATIONS__SMTPPASSWORD_FILE=/run/secrets/smtp_password</code></pre></div>
+</details>
+</section>
+
+<section id="process">
+<h2>Process</h2>
+<div class="table">
+<table>
+<caption>Server, logging and caches</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__SERVER__PORT</code></th><td><code>8789</code></td><td>HTTP port</td></tr>
+<tr><th scope="row"><code>BOOKARR__SERVER__BINDADDRESS</code></th><td><code>*</code></td><td>Listen address (<code>*</code> = all)</td></tr>
+<tr><th scope="row"><code>BOOKARR__SERVER__URLBASE</code></th><td>empty</td><td>Reverse proxy sub path, e.g. <code>/bookarr</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__APP__CONFIGDIR</code></th><td><code>./config</code></td><td>Database and caches (image: <code>/config</code>)</td></tr>
+<tr><th scope="row"><code>BOOKARR__APP__UPDATECHECK</code></th><td><code>true</code></td><td>Check GitHub for a newer release; <code>false</code> disables all outbound checks</td></tr>
+<tr><th scope="row"><code>BOOKARR__APP__DEV</code></th><td><code>false</code></td><td>CORS for the Vite dev server</td></tr>
+<tr><th scope="row"><code>BOOKARR__LOG__LEVEL</code></th><td><code>info</code></td><td><code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__LOG__FORMAT</code></th><td><code>text</code></td><td><code>text</code> or <code>json</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__CACHE__IMAGEMAXMB</code></th><td><code>512</code></td><td>Size limit in MB of cached images not used by library books</td></tr>
+<tr><th scope="row"><code>BOOKARR__CACHE__IMAGEHOSTS</code></th><td>empty</td><td>Extra hosts the image proxy may fetch from, comma separated</td></tr>
+<tr><th scope="row"><code>BOOKARR__CONVERSION__CONCURRENCY</code></th><td><code>1</code></td><td>Kindle conversions run at once, at most 4</td></tr>
+</tbody>
+</table>
+</div>
+<div class="table">
+<table>
+<caption>Container user and time zone</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>PUID</code></th><td><code>1000</code></td><td>Container user; ignored when the container starts as non-root</td></tr>
+<tr><th scope="row"><code>PGID</code></th><td><code>1000</code></td><td>Container group; same rule</td></tr>
+<tr><th scope="row"><code>UMASK</code></th><td><code>002</code></td><td>Container umask</td></tr>
+<tr><th scope="row"><code>TZ</code></th><td><code>UTC</code></td><td>Time zone, also used for the Unbound year</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="auth">
+<h2>Sign-in</h2>
+<p>Local accounts are the default: the first visit creates the admin. With Plex or OIDC, the first account to sign in becomes the owner.</p>
+<div class="table">
+<table>
+<caption>Methods and API key</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__AUTH__METHOD</code></th><td><code>local</code></td><td>Login flow shown first: <code>local</code>, <code>plex</code> or <code>oidc</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__AUTH__METHODS</code></th><td>derived</td><td>Enabled methods, comma separated; default is <code>METHOD</code>, plus <code>oidc</code> when configured</td></tr>
+<tr><th scope="row"><code>BOOKARR__AUTH__APIKEY</code></th><td>generated</td><td>Fixed API key of 32+ characters; disables regeneration</td></tr>
+</tbody>
+</table>
+</div>
+<div class="table">
+<table>
+<caption>OpenID Connect</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__OIDC__ISSUER</code></th><td>empty</td><td>Issuer URL</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__CLIENTID</code></th><td>empty</td><td>Client ID of a confidential client</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__CLIENTSECRET</code></th><td>empty</td><td>Client secret; prefer the <code>_FILE</code> form</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__SCOPES</code></th><td><code>openid profile email</code></td><td>Space or comma separated; must include <code>openid</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__PROVIDERNAME</code></th><td><code>SSO</code></td><td>Button label, as in "Sign in with Authentik"</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__AUTOREDIRECT</code></th><td><code>false</code></td><td>With method <code>oidc</code>, skip the login page</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__REDIRECTURL</code></th><td>derived</td><td>Override of the redirect URI</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__AUTOCREATEUSERS</code></th><td><code>true</code></td><td>Create unknown users with the default permissions</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__LINKBYEMAIL</code></th><td><code>false</code></td><td>Link a new identity to a user with the same verified email</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__GROUPSCLAIM</code></th><td><code>groups</code></td><td>Claim holding group names</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__ADMINGROUPS</code></th><td>empty</td><td>Members become admin at every sign-in</td></tr>
+<tr><th scope="row"><code>BOOKARR__OIDC__ALLOWEDGROUPS</code></th><td>empty</td><td>When set, only members may sign in</td></tr>
+</tbody>
+</table>
+</div>
+<p>Bookarr refuses to start when <code>METHOD=oidc</code> without an issuer and client ID, or when <code>METHODS</code> lacks <code>METHOD</code>.</p>
+
+<h3 id="oidc">Set up OpenID Connect</h3>
+<ol>
+<li>Create a confidential client with the redirect URI <code>https://&lt;host&gt;&lt;urlBase&gt;/api/v1/auth/oidc/callback</code>.</li>
+<li>Allow the scopes <code>openid profile email</code>.</li>
+<li>For group rules, add a <code>groups</code> claim to the ID token.</li>
+<li>Set the variables below and restart.</li>
+</ol>
+<details>
+<summary>Example</summary>
+<div class="code" data-label="OIDC variables"><pre tabindex="0"><code>BOOKARR__AUTH__METHOD=oidc
+BOOKARR__AUTH__METHODS=oidc,local
+BOOKARR__OIDC__ISSUER=https://auth.example.com
+BOOKARR__OIDC__CLIENTID=bookarr
+BOOKARR__OIDC__CLIENTSECRET_FILE=/run/secrets/oidc_client_secret
+BOOKARR__OIDC__PROVIDERNAME=Authentik
+BOOKARR__OIDC__ADMINGROUPS=bookarr-admins</code></pre></div>
+</details>
+<p>The redirect URI is built from the Application URL setting, otherwise from the request and <code>X-Forwarded-*</code> headers. Set <code>BOOKARR__OIDC__REDIRECTURL</code> if neither gives the public address.</p>
+</section>
+
+<section id="root-folders">
+<h2>Root folders</h2>
+<div class="table">
+<table>
+<caption>Root folders created at startup</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__ROOTFOLDERS__EBOOK</code></th><td>unset</td><td>Absolute path of an ebook root folder; created if missing</td></tr>
+<tr><th scope="row"><code>BOOKARR__ROOTFOLDERS__AUDIOBOOK</code></th><td>unset</td><td>Absolute path of an audiobook root folder; must differ from the ebook one</td></tr>
+</tbody>
+</table>
+</div>
+<p>An environment root folder becomes the default when its media type has none. Removing the variable keeps the folder and makes it editable.</p>
+</section>
+
+<section id="download-clients">
+<h2>Download clients</h2>
+<p>Give each client a block <code>BOOKARR__DOWNLOADCLIENTS__&lt;ID&gt;__&lt;FIELD&gt;</code> with its own <code>&lt;ID&gt;</code> (A-Z, 0-9). Removing a block deletes that client; in the UI you can only enable or disable it.</p>
+<div class="table">
+<table>
+<caption>Fields of one download client block</caption>
+<thead><tr><th scope="col">Field</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>KIND</code></th><td>unset</td><td><code>transmission</code>, <code>qbittorrent</code>, <code>sabnzbd</code> or <code>nzbget</code>; required</td></tr>
+<tr><th scope="row"><code>HOST</code></th><td>unset</td><td>Host name; required</td></tr>
+<tr><th scope="row"><code>PORT</code></th><td>by kind</td><td>9091 Transmission, 8080 qBittorrent and SABnzbd, 6789 NZBGet</td></tr>
+<tr><th scope="row"><code>NAME</code></th><td>by kind</td><td>Display name</td></tr>
+<tr><th scope="row"><code>USETLS</code></th><td><code>false</code></td><td>Connect over HTTPS</td></tr>
+<tr><th scope="row"><code>URLBASE</code></th><td>empty</td><td>Path prefix of the client URL</td></tr>
+<tr><th scope="row"><code>USERNAME</code></th><td>empty</td><td>Login (Transmission, qBittorrent, NZBGet)</td></tr>
+<tr><th scope="row"><code>PASSWORD</code></th><td>empty</td><td>Password</td></tr>
+<tr><th scope="row"><code>APIKEY</code></th><td>empty</td><td>API key; required for SABnzbd</td></tr>
+<tr><th scope="row"><code>LABEL</code></th><td><code>bookarr</code></td><td>Label, tag or category</td></tr>
+<tr><th scope="row"><code>DOWNLOADDIR</code></th><td>client default</td><td>Download directory</td></tr>
+<tr><th scope="row"><code>REMOTEPATH</code></th><td>empty</td><td>Path prefix the client reports</td></tr>
+<tr><th scope="row"><code>LOCALPATH</code></th><td>empty</td><td>Where Bookarr sees that prefix</td></tr>
+<tr><th scope="row"><code>PRIORITY</code></th><td><code>1</code></td><td>Lowest number wins</td></tr>
+<tr><th scope="row"><code>REMOVEONIMPORT</code></th><td><code>false</code></td><td>Remove the download after import</td></tr>
+</tbody>
+</table>
+</div>
+<details>
+<summary>Examples for all 4 clients</summary>
+<div class="code" data-label="download client examples"><pre tabindex="0"><code>BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__KIND=transmission
+BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__HOST=transmission
+BOOKARR__DOWNLOADCLIENTS__QBIT__KIND=qbittorrent
+BOOKARR__DOWNLOADCLIENTS__QBIT__HOST=qbittorrent
+BOOKARR__DOWNLOADCLIENTS__SABNZBD__KIND=sabnzbd
+BOOKARR__DOWNLOADCLIENTS__SABNZBD__HOST=sabnzbd
+BOOKARR__DOWNLOADCLIENTS__SABNZBD__APIKEY_FILE=/run/secrets/sabnzbd_apikey
+BOOKARR__DOWNLOADCLIENTS__NZBGET__KIND=nzbget
+BOOKARR__DOWNLOADCLIENTS__NZBGET__HOST=nzbget
+BOOKARR__DOWNLOADCLIENTS__NZBGET__USERNAME=nzbget
+BOOKARR__DOWNLOADCLIENTS__NZBGET__PASSWORD_FILE=/run/secrets/nzbget_password</code></pre></div>
+</details>
+<p>With <code>REMOVEONIMPORT</code>, torrents are removed from the client and their data is kept. SABnzbd removes the history entry and keeps the files.</p>
+</section>
+
+<section id="overrides">
+<h2>Settings overrides</h2>
+<p>Name the variable <code>BOOKARR__&lt;SECTION&gt;__&lt;FIELD&gt;</code> to fix one field of a settings tab. The value applies on every read and is never written to the database.</p>
+<details>
+<summary>Examples</summary>
+<div class="code" data-label="override examples"><pre tabindex="0"><code>BOOKARR__GENERAL__LANGUAGES=en,de
+BOOKARR__PROWLARR__URL=http://prowlarr:9696
+BOOKARR__NOTIFICATIONS__NTFYENABLED=true
+BOOKARR__NOTIFICATIONS__NTFYTOPIC=my-books
+BOOKARR__NOTIFICATIONS__EMAILEXTRARECIPIENTS=admin@example.com</code></pre></div>
+</details>
+<details id="general">
+<summary>General</summary>
+<div class="table">
+<table>
+<caption><code>GENERAL</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__GENERAL__APPTITLE</code></th><td><code>Bookarr</code></td><td>Title shown in the UI</td></tr>
+<tr><th scope="row"><code>BOOKARR__GENERAL__APPLICATIONURL</code></th><td>empty</td><td>External URL of this instance</td></tr>
+<tr><th scope="row"><code>BOOKARR__GENERAL__LANGUAGES</code></th><td><code>en</code></td><td>ISO 639-1 codes, e.g. <code>en,de</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__GENERAL__DEFAULTPERMISSIONS</code></th><td><code>80</code></td><td><a href="settings.html#users">Permissions</a> of new users</td></tr>
+<tr><th scope="row"><code>BOOKARR__GENERAL__NEWPLEXUSERACCESS</code></th><td><code>true</code></td><td>Let users of the Plex server sign in</td></tr>
+<tr><th scope="row"><code>BOOKARR__GENERAL__HIDEAVAILABLE</code></th><td><code>false</code></td><td>Hide available books</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details id="plex">
+<summary>Plex</summary>
+<div class="table">
+<table>
+<caption><code>PLEX</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__PLEX__CLIENTID</code></th><td>generated</td><td>Plex client identifier</td></tr>
+<tr><th scope="row"><code>BOOKARR__PLEX__MACHINEID</code></th><td>empty</td><td>Plex server whose users may sign in</td></tr>
+<tr><th scope="row"><code>BOOKARR__PLEX__SERVERNAME</code></th><td>empty</td><td>Name of that server</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details id="prowlarr">
+<summary>Prowlarr</summary>
+<div class="table">
+<table>
+<caption><code>PROWLARR</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__PROWLARR__URL</code></th><td>empty</td><td>e.g. <code>http://prowlarr:9696</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__PROWLARR__APIKEY</code></th><td>empty</td><td>Prowlarr API key</td></tr>
+<tr><th scope="row"><code>BOOKARR__PROWLARR__SYNCENABLED</code></th><td><code>true</code></td><td>Sync indexers periodically</td></tr>
+<tr><th scope="row"><code>BOOKARR__PROWLARR__SYNCINTERVALMINUTES</code></th><td><code>60</code></td><td>Sync interval</td></tr>
+<tr><th scope="row"><code>BOOKARR__PROWLARR__TAGS</code></th><td>empty</td><td>Only sync indexers with one of these tags</td></tr>
+<tr><th scope="row"><code>BOOKARR__PROWLARR__INCLUDEUSENET</code></th><td><code>true</code></td><td>Sync usenet indexers; needs a usenet client</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details id="media">
+<summary>Media management</summary>
+<div class="table">
+<table>
+<caption><code>MEDIAMANAGEMENT</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__EBOOKFOLDER</code></th><td><code>{Author Name}/{Book Title} ({Release Year})</code></td><td>Ebook folder template</td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__EBOOKFILE</code></th><td><code>{Book Title} - {Author Name}</code></td><td>Ebook file template</td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__AUDIOBOOKFOLDER</code></th><td><code>{Author Name}/{Book Title} ({Release Year})</code></td><td>Audiobook folder template</td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__AUDIOBOOKFILE</code></th><td><code>{Book Title} - {Author Name}{ - Part 00}</code></td><td>Audiobook file template</td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__IMPORTMODE</code></th><td><code>hardlink</code></td><td><code>hardlink</code> (falls back to copy), <code>copy</code> or <code>move</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__RENAMEFILES</code></th><td><code>true</code></td><td>Rename on import</td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__DELETEEMPTYFOLDERS</code></th><td><code>true</code></td><td>Remove empty folders</td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__FILECHMOD</code></th><td><code>0644</code></td><td>File mode</td></tr>
+<tr><th scope="row"><code>BOOKARR__MEDIAMANAGEMENT__FOLDERCHMOD</code></th><td><code>0755</code></td><td>Folder mode</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details id="metadata">
+<summary>Metadata</summary>
+<div class="table">
+<table>
+<caption><code>METADATA</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__METADATA__ENABLEOPENLIBRARY</code></th><td><code>true</code></td><td>Use Open Library</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__ENABLEGOOGLEBOOKS</code></th><td><code>true</code></td><td>Use Google Books</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__ENABLEHARDCOVER</code></th><td><code>false</code></td><td>Use Hardcover</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__ENABLEAUDIBLE</code></th><td><code>true</code></td><td>Use the Audible catalog</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__GOOGLEBOOKSAPIKEY</code></th><td>empty</td><td>Recommended: keyless requests are often rate limited</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__HARDCOVERAPIKEY</code></th><td>empty</td><td>Required for Hardcover</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__AUDIBLEREGION</code></th><td><code>us</code></td><td><code>us, uk, ca, au, de, fr, it, es, in, jp</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__OPENLIBRARYURL</code></th><td>public API</td><td>Replacement Open Library endpoint</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__OPENLIBRARYCOVERSURL</code></th><td>public API</td><td>Replacement cover endpoint</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__GOOGLEBOOKSURL</code></th><td>public API</td><td>Replacement Google Books endpoint</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__HARDCOVERURL</code></th><td>public API</td><td>Replacement Hardcover endpoint</td></tr>
+<tr><th scope="row"><code>BOOKARR__METADATA__AUDIBLEURL</code></th><td>public API</td><td>Replacement Audible endpoint</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details id="acquisition">
+<summary>Acquisition</summary>
+<div class="table">
+<table>
+<caption><code>ACQUISITION</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__ACQUISITION__SEARCHONAPPROVE</code></th><td><code>true</code></td><td>Search when a request is approved</td></tr>
+<tr><th scope="row"><code>BOOKARR__ACQUISITION__SEARCHONADD</code></th><td><code>true</code></td><td>Search when a book is added</td></tr>
+<tr><th scope="row"><code>BOOKARR__ACQUISITION__MISSINGSEARCHHOURS</code></th><td><code>12</code></td><td>Hours between missing-book searches</td></tr>
+<tr><th scope="row"><code>BOOKARR__ACQUISITION__QUEUEPOLLSECONDS</code></th><td><code>30</code></td><td>Download queue poll interval</td></tr>
+<tr><th scope="row"><code>BOOKARR__ACQUISITION__MINSEEDERS</code></th><td><code>1</code></td><td>Minimum seeders (torrents)</td></tr>
+<tr><th scope="row"><code>BOOKARR__ACQUISITION__RETRYFAILED</code></th><td><code>true</code></td><td>Search again after a failed download</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details id="conversion">
+<summary>Kindle conversion</summary>
+<div class="table">
+<table>
+<caption><code>CONVERSION</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__CONVERSION__ENABLED</code></th><td><code>true</code></td><td>Allow Kindle conversion</td></tr>
+<tr><th scope="row"><code>BOOKARR__CONVERSION__EBOOKCONVERTPATH</code></th><td>auto-detect</td><td>Path to <code>ebook-convert</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__CONVERSION__KINDLEFORMAT</code></th><td><code>azw3</code></td><td><code>azw3</code> or <code>mobi</code></td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details id="notifications">
+<summary>Notifications</summary>
+<div class="table">
+<table>
+<caption><code>NOTIFICATIONS</code> overrides</caption>
+<thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__EMAILENABLED</code></th><td><code>false</code></td><td>Send email</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__EMAILEVENTS</code></th><td>all events</td><td><a href="notifications.html#events">Event types</a>, comma separated</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__SMTPHOST</code></th><td>empty</td><td>SMTP server</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__SMTPPORT</code></th><td><code>587</code></td><td>SMTP port</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__SMTPSECURITY</code></th><td><code>starttls</code></td><td><code>starttls</code>, <code>tls</code> or <code>none</code></td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__SMTPUSERNAME</code></th><td>empty</td><td>SMTP login</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__SMTPPASSWORD</code></th><td>empty</td><td>SMTP password</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__EMAILFROM</code></th><td>empty</td><td>Sender address</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__EMAILFROMNAME</code></th><td><code>Bookarr</code></td><td>Sender name</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__EMAILTOMANAGERS</code></th><td><code>true</code></td><td>Email managers</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__EMAILTOUSERS</code></th><td><code>true</code></td><td>Email the user concerned</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__EMAILEXTRARECIPIENTS</code></th><td>empty</td><td>Extra addresses, comma separated</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__WEBHOOKENABLED</code></th><td><code>false</code></td><td>Send webhooks</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__WEBHOOKURL</code></th><td>empty</td><td>Target URL</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__WEBHOOKEVENTS</code></th><td>all events</td><td>Event types, comma separated</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__WEBHOOKAUTHHEADER</code></th><td>empty</td><td>Value of the <code>Authorization</code> header</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__WEBHOOKTEMPLATE</code></th><td>empty</td><td>Body template; empty sends the default JSON</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__NTFYENABLED</code></th><td><code>false</code></td><td>Send ntfy messages</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__NTFYURL</code></th><td><code>https://ntfy.sh</code></td><td>ntfy server</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__NTFYTOPIC</code></th><td>empty</td><td>Topic</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__NTFYTOKEN</code></th><td>empty</td><td>Access token</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__NTFYEVENTS</code></th><td>all events</td><td>Event types, comma separated</td></tr>
+<tr><th scope="row"><code>BOOKARR__NOTIFICATIONS__NTFYPRIORITY</code></th><td><code>3</code></td><td>ntfy priority, 1 to 5</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+</section>
+
+      <p class="next"><a href="settings.html">Next: configure the rest in the UI</a></p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

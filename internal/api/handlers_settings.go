@@ -42,6 +42,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	handle("GET general", s.handleGetGeneral)
 	handle("PUT general", s.handlePutGeneral)
 	handle("POST general/regenerate-api-key", s.handleRegenerateAPIKey)
+	mux.HandleFunc("GET /api/v1/settings/general/api-key", auth.Require(model.PermAdmin, s.handleGetAPIKey))
 	handle("GET media-management", s.handleGetMediaManagement)
 	handle("PUT media-management", s.handlePutMediaManagement)
 	handle("GET metadata", s.handleGetMetadata)
@@ -109,9 +110,16 @@ func (s *Server) handleGetGeneral(w http.ResponseWriter, r *http.Request) {
 	d := s.generalDTO(general)
 	// The API key acts as the owner, so only admins may see it.
 	if currentUser(r).Permissions.Has(model.PermAdmin) {
-		d.APIKey, err = s.Store.APIKey(r.Context())
+		var key string
+		key, err = s.Store.APIKey(r.Context())
+		d.APIKey = maskSecret(key)
 	}
 	s.respond(w, r, d, err)
+}
+
+func (s *Server) handleGetAPIKey(w http.ResponseWriter, r *http.Request) {
+	key, err := s.Store.APIKey(r.Context())
+	s.respond(w, r, map[string]string{"apiKey": key}, err)
 }
 
 func (s *Server) handlePutGeneral(w http.ResponseWriter, r *http.Request) {

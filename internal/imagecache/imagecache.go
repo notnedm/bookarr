@@ -77,6 +77,10 @@ type Options struct {
 	Dir        string   // <configDir>/cache/images
 	MaxBytes   int64    // eviction threshold for non-library images (default 512 MiB)
 	ExtraHosts []string // BOOKARR__CACHE__IMAGEHOSTS
+	// Origins returns the URLs of the administrator's metadata endpoint
+	// overrides. Images of their origins are served whatever the scheme, port
+	// or address. Nil means none.
+	Origins func() []string
 }
 
 // Cache serves GET /api/v1/img?u=<url>.
@@ -116,8 +120,15 @@ func New(st *store.Store, hc *http.Client, opts Options, logger *slog.Logger) *C
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// A proxy would resolve names itself, bypassing the address check.
 	transport.Proxy = nil
-	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}).DialContext
+	public := &net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}
+	trusted := &net.Dialer{Timeout: 10 * time.Second}
 	c := &Cache{st: st, opts: opts, logger: logger, flights: map[string]*flight{}, freeSpace: freeSpace}
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if c.trustedAddr(addr) {
+			return trusted.DialContext(ctx, network, addr)
+		}
+		return public.DialContext(ctx, network, addr)
+	}
 	c.hc = &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: c.checkRedirect}
 	return c
 }
@@ -147,7 +158,45 @@ func matchHost(patterns []string, host string) bool {
 	})
 }
 
+// origins parses Options.Origins.
+func (c *Cache) origins() []*url.URL {
+	if c.opts.Origins == nil {
+		return nil
+	}
+	var out []*url.URL
+	for _, raw := range c.opts.Origins() {
+		if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func (c *Cache) trustedOrigin(u *url.URL) bool {
+	return u.User == nil && slices.ContainsFunc(c.origins(), func(o *url.URL) bool {
+		return u.Scheme == o.Scheme && strings.EqualFold(u.Host, o.Host)
+	})
+}
+
+// trustedAddr reports whether addr ("host:port", as dialled) is that of a
+// trusted origin.
+func (c *Cache) trustedAddr(addr string) bool {
+	return slices.ContainsFunc(c.origins(), func(o *url.URL) bool {
+		port := o.Port()
+		if port == "" {
+			port = "80"
+			if o.Scheme == "https" {
+				port = "443"
+			}
+		}
+		return strings.EqualFold(net.JoinHostPort(o.Hostname(), port), addr)
+	})
+}
+
 func (c *Cache) allowed(u *url.URL) bool {
+	if c.trustedOrigin(u) {
+		return true
+	}
 	return u.Scheme == "https" && u.User == nil && (u.Port() == "" || u.Port() == "443") &&
 		(matchHost(allowedHosts, u.Hostname()) || matchHost(c.opts.ExtraHosts, u.Hostname()))
 }
@@ -159,6 +208,9 @@ func (c *Cache) checkRedirect(req *http.Request, via []*http.Request) error {
 	// Never follow to plain http; ask the same location over TLS instead.
 	if req.URL.Scheme == "http" && req.URL.Port() == "" {
 		req.URL.Scheme = "https"
+	}
+	if c.trustedOrigin(req.URL) && !c.trustedOrigin(via[0].URL) {
+		return fmt.Errorf("redirect to disallowed host %q", req.URL.Host)
 	}
 	if c.allowed(req.URL) {
 		return nil

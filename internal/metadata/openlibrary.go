@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	olCoverURL    = "https://covers.openlibrary.org/"
 	olFields      = "key,title,subtitle,author_name,author_key,cover_i,first_publish_year,language,isbn,publisher,number_of_pages_median,subject,ratings_average,ratings_count"
 	olMaxLimit    = 100
 	olAuthorWorks = 100
@@ -54,15 +53,17 @@ type olDoc struct {
 	RatingsCount     int      `json:"ratings_count"`
 }
 
-func olCover(kind string, id int) string {
+// olCover is the URL of a cover (kind "b") or author photo ("a") on the covers
+// host.
+func olCover(covers, kind string, id int) string {
 	if id <= 0 {
 		return ""
 	}
-	return olCoverURL + kind + "/id/" + strconv.Itoa(id) + "-L.jpg"
+	return covers + "/" + kind + "/id/" + strconv.Itoa(id) + "-L.jpg"
 }
 
 // candidate maps d; want picks the displayed language of multi-language works.
-func (d *olDoc) candidate(want []string) *candidate {
+func (d *olDoc) candidate(covers string, want []string) *candidate {
 	id := path.Base(d.Key)
 	if !olWorkID.MatchString(id) || d.Title == "" {
 		return nil
@@ -80,7 +81,7 @@ func (d *olDoc) candidate(want []string) *candidate {
 		Rating:        d.RatingsAverage,
 		RatingCount:   d.RatingsCount,
 		PublishedDate: normDate(d.FirstPublishDate),
-		CoverURL:      olCover("b", max(d.CoverI, d.CoverID, first(d.Covers))),
+		CoverURL:      olCover(covers, "b", max(d.CoverI, d.CoverID, first(d.Covers))),
 	}
 	if d.FirstPublishYear > 0 {
 		w.PublishedDate = strconv.Itoa(d.FirstPublishYear)
@@ -108,10 +109,10 @@ func (d *olDoc) candidate(want []string) *candidate {
 }
 
 // olWorks maps docs, dropping those outside the language filter.
-func olWorks(docs []olDoc, want []string) []model.Work {
+func olWorks(covers string, docs []olDoc, want []string) []model.Work {
 	works := make([]model.Work, 0, len(docs))
 	for i := range docs {
-		if c := docs[i].candidate(want); c != nil && languageAllowed(c.langs, want) {
+		if c := docs[i].candidate(covers, want); c != nil && languageAllowed(c.langs, want) {
 			works = append(works, c.w)
 		}
 	}
@@ -134,11 +135,11 @@ func (s *Service) olQuery(ctx context.Context, v url.Values, langs []string, lim
 	var res struct {
 		Docs []olDoc `json:"docs"`
 	}
-	err := s.fetch(ctx, q.request(s.olBase+"/search.json?"+v.Encode()), &res)
+	err := s.fetch(ctx, q.request(s.config().olBase()+"/search.json?"+v.Encode()), &res)
 	return res.Docs, err
 }
 
-func (s *Service) olSearch(ctx context.Context, _ Config, q searchQuery) ([]*candidate, error) {
+func (s *Service) olSearch(ctx context.Context, cfg Config, q searchQuery) ([]*candidate, error) {
 	v := url.Values{}
 	set := func(k, val string) {
 		if val != "" {
@@ -158,7 +159,7 @@ func (s *Service) olSearch(ctx context.Context, _ Config, q searchQuery) ([]*can
 	}
 	out := make([]*candidate, 0, len(docs))
 	for i := range docs {
-		if c := docs[i].candidate(q.langs); c != nil {
+		if c := docs[i].candidate(cfg.olCovers(), q.langs); c != nil {
 			out = append(out, c)
 		}
 	}
@@ -170,10 +171,11 @@ func (s *Service) olTrending(ctx context.Context, langs []string, page, limit in
 	var res struct {
 		Works []olDoc `json:"works"`
 	}
-	if err := s.fetch(ctx, request{url: s.olBase + "/trending/daily.json?" + v.Encode(), class: classTrending}, &res); err != nil {
+	cfg := s.config()
+	if err := s.fetch(ctx, request{url: cfg.olBase() + "/trending/daily.json?" + v.Encode(), class: classTrending}, &res); err != nil {
 		return nil, err
 	}
-	return olWorks(res.Works, langs), nil
+	return olWorks(cfg.olCovers(), res.Works, langs), nil
 }
 
 // olSubject lists a subject. The subjects API carries no languages, so a
@@ -186,17 +188,18 @@ func (s *Service) olSubject(ctx context.Context, slug string, langs []string, pa
 		if err != nil {
 			return nil, err
 		}
-		return olWorks(docs, langs), nil
+		return olWorks(s.config().olCovers(), docs, langs), nil
 	}
 	v := url.Values{"limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
 	var res struct {
 		Works []olDoc `json:"works"`
 	}
-	u := s.olBase + "/subjects/" + url.PathEscape(slug) + ".json?" + v.Encode()
+	cfg := s.config()
+	u := cfg.olBase() + "/subjects/" + url.PathEscape(slug) + ".json?" + v.Encode()
 	if err := s.fetch(ctx, request{url: u, class: classSubject}, &res); err != nil {
 		return nil, err
 	}
-	return olWorks(res.Works, nil), nil
+	return olWorks(cfg.olCovers(), res.Works, nil), nil
 }
 
 type olKey struct {
@@ -258,7 +261,7 @@ func (s *Service) olAuthorRecord(ctx context.Context, id string) (string, olAuth
 		if !olAuthorID.MatchString(id) {
 			return "", a, ErrNotFound
 		}
-		if err := s.fetch(ctx, request{url: s.olBase + "/authors/" + id + ".json", class: classAuthor}, &a); err != nil {
+		if err := s.fetch(ctx, request{url: s.config().olBase() + "/authors/" + id + ".json", class: classAuthor}, &a); err != nil {
 			return "", a, err
 		}
 		next, err := a.follow()
@@ -281,7 +284,7 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 			return nil, ErrNotFound
 		}
 		rec = olWorkRecord{}
-		if err := s.fetch(ctx, request{url: s.olBase + "/works/" + id + ".json", class: classWork}, &rec); err != nil {
+		if err := s.fetch(ctx, request{url: s.config().olBase() + "/works/" + id + ".json", class: classWork}, &rec); err != nil {
 			return nil, err
 		}
 		next, err := rec.follow()
@@ -308,7 +311,7 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 	wg.Add(1 + len(refs))
 	go func() {
 		defer wg.Done()
-		u := s.olBase + "/works/" + id + "/editions.json?limit=" + strconv.Itoa(olEditions)
+		u := s.config().olBase() + "/works/" + id + "/editions.json?limit=" + strconv.Itoa(olEditions)
 		if err := s.fetch(ctx, request{url: u, class: classWork}, &editions); err != nil {
 			s.logger.Warn("open library editions lookup failed", "work", id, "error", err)
 		}
@@ -332,7 +335,7 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 		Title:         rec.Title,
 		Subtitle:      rec.Subtitle,
 		Description:   strings.TrimSpace(string(rec.Description)),
-		CoverURL:      olCover("b", first(rec.Covers)),
+		CoverURL:      olCover(s.config().olCovers(), "b", first(rec.Covers)),
 		PublishedDate: normDate(rec.FirstPublishDate),
 	}
 	// "series:<name>" subjects are Open Library's series tags, not genres.
@@ -420,7 +423,7 @@ func (s *Service) olAuthorDetail(ctx context.Context, id string, langs []string)
 		ForeignID: "ol:" + id,
 		Name:      rec.Name,
 		Bio:       strings.TrimSpace(string(rec.Bio)),
-		ImageURL:  olCover("a", first(rec.Photos)),
+		ImageURL:  olCover(s.config().olCovers(), "a", first(rec.Photos)),
 		BirthDate: rec.BirthDate,
 		DeathDate: rec.DeathDate,
 	}
@@ -432,13 +435,14 @@ func (s *Service) olAuthorDetail(ctx context.Context, id string, langs []string)
 		if err != nil {
 			return nil, err
 		}
-		out.Works = olWorks(docs, langs)
+		out.Works = olWorks(s.config().olCovers(), docs, langs)
 		return out, nil
 	}
 	var res struct {
 		Entries []olDoc `json:"entries"`
 	}
-	u := s.olBase + "/authors/" + id + "/works.json?limit=" + strconv.Itoa(olAuthorWorks)
+	cfg := s.config()
+	u := cfg.olBase() + "/authors/" + id + "/works.json?limit=" + strconv.Itoa(olAuthorWorks)
 	if err := s.fetch(ctx, request{url: u, class: classAuthor}, &res); err != nil {
 		return nil, err
 	}
@@ -448,6 +452,6 @@ func (s *Service) olAuthorDetail(ctx context.Context, id string, langs []string)
 		res.Entries[i].AuthorName = []string{rec.Name}
 		res.Entries[i].AuthorKey = []string{id}
 	}
-	out.Works = olWorks(res.Entries, nil)
+	out.Works = olWorks(cfg.olCovers(), res.Entries, nil)
 	return out, nil
 }

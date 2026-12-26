@@ -177,7 +177,7 @@ func TestDownloadEventsSkipRangeContinuations(t *testing.T) {
 	}
 }
 
-func TestWrapped(t *testing.T) {
+func TestUnbound(t *testing.T) {
 	f := newCoreFixture(t)
 	ctx := context.Background()
 	me, user := f.user(1, model.PermRequest)
@@ -206,9 +206,9 @@ func TestWrapped(t *testing.T) {
 	})
 	finish(second.ID, "ol:a", time.May, store.ShelfBook{Title: "A", Genres: []string{"SF"}})
 
-	get := func() model.WrappedDTO {
+	get := func() model.UnboundDTO {
 		t.Helper()
-		return decodeBody[model.WrappedDTO](t, f.call(user, "GET", "me/wrapped/2025", "", http.StatusOK))
+		return decodeBody[model.UnboundDTO](t, f.call(user, "GET", "me/unbound/2025", "", http.StatusOK))
 	}
 	got := get()
 	if got.ReaderPercentile != 0 {
@@ -224,10 +224,10 @@ func TestWrapped(t *testing.T) {
 		got.Monthly != [12]int{0: 1, 2: 2} {
 		t.Errorf("totals = %+v", got)
 	}
-	if want := []model.WrappedCount{{Name: "Amy", Count: 2}, {Name: "Zed", Count: 1}}; !slices.Equal(got.TopAuthors, want) {
+	if want := []model.UnboundCount{{Name: "Amy", Count: 2}, {Name: "Zed", Count: 1}}; !slices.Equal(got.TopAuthors, want) {
 		t.Errorf("authors = %v", got.TopAuthors)
 	}
-	if want := []model.WrappedCount{{Name: "SF", Count: 2}, {Name: "Classic", Count: 1}}; !slices.Equal(got.TopGenres, want) {
+	if want := []model.UnboundCount{{Name: "SF", Count: 2}, {Name: "Classic", Count: 1}}; !slices.Equal(got.TopGenres, want) {
 		t.Errorf("genres = %v", got.TopGenres)
 	}
 	titles := []string{got.FirstBook.Book.Title, got.LastBook.Book.Title, got.LongestBook.Book.Title, got.OldestBook.Book.Title}
@@ -235,8 +235,8 @@ func TestWrapped(t *testing.T) {
 		t.Errorf("highlights = %v, favourites = %+v", titles, got.FavouriteBooks)
 	}
 
-	f.call(user, "GET", "wrapped/2025", "", http.StatusForbidden)
-	server := decodeBody[model.ServerWrappedDTO](t, f.call(manager, "GET", "wrapped/2025", "", http.StatusOK))
+	f.call(user, "GET", "unbound/2025", "", http.StatusForbidden)
+	server := decodeBody[model.ServerUnboundDTO](t, f.call(manager, "GET", "unbound/2025", "", http.StatusOK))
 	if server.ActiveReaders != 3 || server.BooksFinished != 5 || server.Monthly != [12]int{0: 1, 2: 2, 4: 2} {
 		t.Errorf("server = %+v", server)
 	}

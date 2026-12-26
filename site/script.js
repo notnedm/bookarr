@@ -1,4 +1,28 @@
-// Progressive enhancement: adds a copy button to every code block.
+// Progressive enhancement: the pages work without this script.
+
+// Docs: collapse the navigation behind a button on narrow screens.
+const docsNav = document.getElementById('docs-nav');
+if (docsNav) {
+  const menu = document.createElement('button');
+  menu.type = 'button';
+  menu.className = 'button menu';
+  menu.textContent = 'Docs menu';
+  menu.setAttribute('aria-expanded', 'false');
+  menu.addEventListener('click', () => {
+    menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+  });
+  docsNav.prepend(menu);
+}
+
+// Opens the accordion that a link points at.
+function openTarget() {
+  const target = location.hash && document.getElementById(location.hash.slice(1));
+  if (target instanceof HTMLDetailsElement) target.open = true;
+}
+addEventListener('hashchange', openTarget);
+openTarget();
+
+// Adds a copy button to every code block.
 if (navigator.clipboard) {
   for (const block of document.querySelectorAll('.code')) {
     const code = block.querySelector('code');

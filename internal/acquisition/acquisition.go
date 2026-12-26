@@ -21,6 +21,7 @@ import (
 	"github.com/notnedm/bookarr/internal/indexer"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/parser"
 	"github.com/notnedm/bookarr/internal/store"
 )
@@ -54,6 +55,8 @@ type Service struct {
 	// Events receives download.updated; nil publishes nothing. Set it before
 	// the service is used.
 	Events *events.Hub
+	// Sender receives failed and blocked downloads; nil sends nothing.
+	Sender notify.Sender
 
 	eventMu   sync.Mutex
 	published map[int64]published // guarded by eventMu
@@ -436,15 +439,10 @@ func (s *Service) Grab(ctx context.Context, mediaID int64, r model.Release) (int
 // grab tracks one download covering the given media, the first being primary.
 // A pack is split between its books on import, even when only one is wanted.
 func (s *Service) grab(ctx context.Context, mediaIDs []int64, pack bool, r model.Release) (int64, error) {
-	media := make([]*store.BookMedia, len(mediaIDs))
-	for i, id := range mediaIDs {
-		m, err := s.st.GetMedia(ctx, id)
-		if err != nil {
-			return 0, err
-		}
-		media[i] = m
+	media, err := s.loadMedia(ctx, mediaIDs)
+	if err != nil {
+		return 0, err
 	}
-	mediaID := mediaIDs[0]
 	usenet := r.Protocol == protocolUsenet
 	protocol, url := protocolTorrent, cmp.Or(r.MagnetURL, r.DownloadURL)
 	if usenet {
@@ -465,22 +463,48 @@ func (s *Service) grab(ctx context.Context, mediaIDs []int64, pack bool, r model
 		return 0, errors.New("release has no magnet or download URL")
 	}
 	row := clients[i]
-	client, err := s.client(row)
-	if err != nil {
-		return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
-	}
 	req := downloadclient.AddRequest{URL: url, DownloadDir: row.DownloadDir}
 	if usenet {
-		// SABnzbd gets the file itself: it may not be able to reach the indexer.
+		// The client gets the file itself: it may not be able to reach the indexer.
 		nzb, err := downloadclient.FetchNZB(ctx, s.hc, url)
 		if err != nil {
 			return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
 		}
 		req = downloadclient.AddRequest{NZB: nzb, Name: r.Title}
 	}
+	return s.send(ctx, row, req, media, pack, store.Download{
+		ReleaseTitle: r.Title, Indexer: r.Indexer, GUID: r.GUID, Protocol: r.Protocol, Size: r.Size,
+	}, map[string]any{"indexer": r.Indexer, "size": r.Size, "client": row.Name})
+}
+
+func (s *Service) loadMedia(ctx context.Context, ids []int64) ([]*store.BookMedia, error) {
+	media := make([]*store.BookMedia, len(ids))
+	for i, id := range ids {
+		m, err := s.st.GetMedia(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		media[i] = m
+	}
+	return media, nil
+}
+
+// send gives a download to a client and tracks it for the media, the first
+// being primary. download describes what is being fetched; data goes into the
+// media's history.
+func (s *Service) send(ctx context.Context, row store.DownloadClient, req downloadclient.AddRequest,
+	media []*store.BookMedia, pack bool, download store.Download, data map[string]any) (int64, error) {
+	client, err := s.client(row)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
+	}
 	id, err := client.Add(ctx, req)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
+	}
+	mediaIDs := make([]int64, len(media))
+	for i, m := range media {
+		mediaIDs[i] = m.ID
 	}
 
 	// The client has the download now: record it even if the caller gave up.
@@ -496,14 +520,12 @@ func (s *Service) grab(ctx context.Context, mediaIDs []int64, pack bool, r model
 		return 0, err
 	}
 	for _, d := range active {
-		if d.DownloadClientID == row.ID && d.ClientItemID == id && slices.Contains(covered[d.ID], mediaID) {
+		if d.DownloadClientID == row.ID && d.ClientItemID == id && slices.Contains(covered[d.ID], mediaIDs[0]) {
 			return d.ID, nil
 		}
 	}
-	download := store.Download{
-		MediaID: mediaID, DownloadClientID: row.ID, ClientItemID: id, ReleaseTitle: r.Title, Indexer: r.Indexer,
-		GUID: r.GUID, Protocol: r.Protocol, Size: r.Size, Status: model.DownloadQueued,
-	}
+	download.MediaID, download.DownloadClientID, download.ClientItemID = mediaIDs[0], row.ID, id
+	download.Status = model.DownloadQueued
 	if err := s.st.CreateDownload(ctx, &download); err != nil {
 		return 0, err
 	}
@@ -517,7 +539,7 @@ func (s *Service) grab(ctx context.Context, mediaIDs []int64, pack bool, r model
 		if err := s.st.SetMediaStatus(ctx, m.ID, store.MediaDownloading); err != nil {
 			return 0, err
 		}
-		s.history(ctx, m, "grabbed", r.Title, map[string]any{"indexer": r.Indexer, "size": r.Size, "client": row.Name})
+		s.history(ctx, m, "grabbed", download.ReleaseTitle, data)
 	}
 	return download.ID, nil
 }

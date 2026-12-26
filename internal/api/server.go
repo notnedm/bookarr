@@ -20,8 +20,10 @@ import (
 	"github.com/notnedm/bookarr/internal/jobs"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/metadata"
+	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/plex"
 	"github.com/notnedm/bookarr/internal/prowlarrsync"
+	"github.com/notnedm/bookarr/internal/shelfimport"
 	"github.com/notnedm/bookarr/internal/store"
 	"github.com/notnedm/bookarr/internal/webui"
 )
@@ -40,14 +42,19 @@ type Deps struct {
 	Prowlarr    *prowlarrsync.Service
 	Events      *events.Hub       // live updates (SSE)
 	Images      *imagecache.Cache // GET /api/v1/img
+	Notify      *notify.Service   // external notification agents; nil sends nothing
 	Version     string
+	Commit      string    // short git commit the binary was built from, "" = unknown
+	StartedAt   time.Time // process start
 }
 
 // Server serves the API and the SPA.
 type Server struct {
 	Deps
-	pins   pinStore
-	logins auth.LoginLimiter
+	pins    pinStore
+	logins  auth.LoginLimiter
+	updates *updateChecker
+	imports *shelfimport.Service // Goodreads and StoryGraph imports
 
 	// Background work outlives the request that started it, but not the server.
 	bgCtx    context.Context
@@ -59,6 +66,7 @@ type Server struct {
 // New returns a server over deps. Call Close when done with it.
 func New(deps Deps) *Server {
 	s := &Server{Deps: deps}
+	s.updates = newUpdateChecker(deps.HTTPClient, deps.Logger, deps.Version, deps.Config.UpdateCheck)
 	s.bgCtx, s.bgCancel = context.WithCancel(context.Background())
 	return s
 }
@@ -193,11 +201,11 @@ func (r *recorder) Flush() { _ = http.NewResponseController(r.ResponseWriter).Fl
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 // logRequests logs API requests at info and everything else at debug. Query
-// strings are omitted: they may carry the API key.
+// strings are omitted: they may carry the API key; so are preview tokens.
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		path := r.URL.Path
+		path := redactPreviewToken(r.URL.Path)
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
 			level := slog.LevelDebug

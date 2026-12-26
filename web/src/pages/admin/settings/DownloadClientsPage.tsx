@@ -1,10 +1,10 @@
 import { useDownloadClients } from '../../../api/hooks'
-import type { DownloadClient } from '../../../api/types'
+import { isUsenetKind, type DownloadClient } from '../../../api/types'
 import { Field } from '../../../components/admin/Field'
 import { Services } from '../../../components/admin/Services'
 import { Checkbox, Select, TextInput } from '../../../components/ui/form'
 
-const DEFAULT_PORTS: Record<DownloadClient['kind'], number> = { transmission: 9091, qbittorrent: 8080, sabnzbd: 8080 }
+const DEFAULT_PORTS: Record<DownloadClient['kind'], number> = { transmission: 9091, qbittorrent: 8080, sabnzbd: 8080, nzbget: 6789 }
 
 const NEW_CLIENT: DownloadClient = {
   id: 0,
@@ -36,8 +36,8 @@ export function DownloadClientsPage() {
       data={data}
       error={error}
       empty={NEW_CLIENT}
-      summary={(client) => `${client.host}:${client.port} · ${client.kind === 'sabnzbd' ? 'Category' : 'Label'} ${client.label}`}
-      protocol={(client) => (client.kind === 'sabnzbd' ? 'usenet' : 'torrent')}
+      summary={(client) => `${client.host}:${client.port} · ${isUsenetKind(client.kind) ? 'Category' : 'Label'} ${client.label}`}
+      protocol={(client) => (isUsenetKind(client.kind) ? 'usenet' : 'torrent')}
       managed={(client) =>
         client.managedBy === 'env'
           ? {
@@ -48,7 +48,8 @@ export function DownloadClientsPage() {
           : undefined
       }
       fields={(value, set) => {
-        const usenet = value.kind === 'sabnzbd'
+        const usenet = isUsenetKind(value.kind)
+        const sabnzbd = value.kind === 'sabnzbd'
         return (
           <>
             <Field label="Type">
@@ -60,14 +61,15 @@ export function DownloadClientsPage() {
                   set({
                     kind,
                     port: value.port === DEFAULT_PORTS[value.kind] ? DEFAULT_PORTS[kind] : value.port,
-                    // SABnzbd has no per-job directory, and its field is hidden.
-                    ...(kind === 'sabnzbd' && { downloadDir: '' }),
+                    // Usenet clients have no per-job directory, and the field is hidden.
+                    ...(isUsenetKind(kind) && { downloadDir: '' }),
                   })
                 }}
               >
                 <option value="transmission">Transmission</option>
                 <option value="qbittorrent">qBittorrent</option>
                 <option value="sabnzbd">SABnzbd</option>
+                <option value="nzbget">NZBGet</option>
               </Select>
             </Field>
             <Field label="Name">
@@ -83,13 +85,13 @@ export function DownloadClientsPage() {
               <TextInput value={value.urlBase} onChange={(e) => set({ urlBase: e.target.value })} />
             </Field>
             <Checkbox className="sm:self-center" label="Use TLS (https)" checked={value.useTls} onChange={(e) => set({ useTls: e.target.checked })} />
-            {usenet ? (
+            {sabnzbd ? (
               <Field label="API key" hint="Found in SABnzbd under Config → General.">
                 <TextInput type="password" required autoComplete="new-password" value={value.apiKey} onChange={(e) => set({ apiKey: e.target.value })} />
               </Field>
             ) : (
               <>
-                <Field label="Username">
+                <Field label="Username" hint={value.kind === 'nzbget' ? 'ControlUsername in NZBGet’s security settings.' : undefined}>
                   <TextInput autoComplete="off" value={value.username} onChange={(e) => set({ username: e.target.value })} />
                 </Field>
                 <Field label="Password">
@@ -97,7 +99,16 @@ export function DownloadClientsPage() {
                 </Field>
               </>
             )}
-            <Field label={usenet ? 'Category' : 'Label'} hint={usenet ? 'SABnzbd category Bookarr uses; created if missing' : 'Applied to every download Bookarr sends'}>
+            <Field
+              label={usenet ? 'Category' : 'Label'}
+              hint={
+                sabnzbd
+                  ? 'SABnzbd category Bookarr uses; created if missing'
+                  : usenet
+                    ? 'NZBGet category Bookarr uses; add it in NZBGet under Settings → Categories'
+                    : 'Applied to every download Bookarr sends'
+              }
+            >
               <TextInput placeholder="bookarr" value={value.label} onChange={(e) => set({ label: e.target.value })} />
             </Field>
             {!usenet && (
@@ -117,7 +128,7 @@ export function DownloadClientsPage() {
             <div className="space-y-2 sm:self-center">
               <Checkbox
                 label="Remove on import"
-                description={usenet ? 'Remove the job from SABnzbd history after import (SABnzbd keeps the files)' : undefined}
+                description={usenet ? `Remove the job from ${sabnzbd ? 'SABnzbd' : 'NZBGet'} history after import (completed files are kept)` : undefined}
                 checked={value.removeOnImport}
                 onChange={(e) => set({ removeOnImport: e.target.checked })}
               />

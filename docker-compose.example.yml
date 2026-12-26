@@ -46,9 +46,9 @@ services:
       UMASK: "002"
       TZ: ${TZ:-UTC}
 
-      # Sign-in: Plex by default, nothing to set.
-      # Local accounts (an onboarding page creates the admin):
-      # BOOKARR__AUTH__METHOD: local
+      # Sign-in: local accounts by default (an onboarding page creates the admin).
+      # Sign in with Plex instead:
+      # BOOKARR__AUTH__METHOD: plex
       # OpenID Connect (redirect URI https://<host>/api/v1/auth/oidc/callback).
       # Put the client secret in secrets/oidc_client_secret and also uncomment
       # the lines marked "OIDC secret".

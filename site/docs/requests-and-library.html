@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Requests and library · Bookarr docs</title>
+  <meta name="description" content="Requests, series, packs, manual downloads, Kindle conversion and preview.">
+  <meta name="theme-color" content="#101828">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="../index.html"><img src="../assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+<p>Set up</p>
+<ul><li><a href="index.html">Quick start</a></li><li><a href="install.html">Install</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+<p>Use</p>
+<ul><li><a href="settings.html">Settings</a></li><li><a href="requests-and-library.html" aria-current="page">Requests and library</a></li><li><a href="reading.html">Reading</a></li><li><a href="notifications.html">Notifications</a></li></ul>
+<p>Maintain</p>
+<ul><li><a href="upgrading.html">Upgrading</a></li></ul>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Requests and library</h1>
+<p>Search for a book, open it and select <strong>Request</strong> for the ebook, the audiobook or both. Approval starts the search and download automatically.</p>
+
+<section id="requests">
+<h2>Requests</h2>
+<ol>
+<li>A user requests a book (needs the Request permission).</li>
+<li>A manager approves or declines it, unless the user has Auto-approve.</li>
+<li>Bookarr searches, grabs the best release and imports it.</li>
+<li>The book shows <strong>Available</strong> and the user downloads it.</li>
+</ol>
+<figure>
+<a href="../assets/screenshots/requests.webp"><img class="shot" src="../assets/screenshots/requests.webp" width="1280" height="800" loading="lazy" alt="Requests page with approve and decline buttons"></a>
+<figcaption>Requests</figcaption>
+</figure>
+</section>
+
+<section id="needs-action">
+<h2>Needs action</h2>
+<p>Clear the red and amber counts in the sidebar. Managers see pending, then failed requests first, oldest at the top.</p>
+<ul>
+<li><strong>Requests</strong> badge: pending and failed requests.</li>
+<li><strong>Activity → Queue</strong> badge: blocked imports and failed downloads.</li>
+<li><strong>Activity → Library Import</strong> badge: folders not matched to a book.</li>
+</ul>
+<figure>
+<a href="../assets/screenshots/activity.webp"><img class="shot" src="../assets/screenshots/activity.webp" width="1280" height="800" loading="lazy" alt="Activity queue showing downloads and import problems"></a>
+<figcaption>Activity</figcaption>
+</figure>
+</section>
+
+<section id="existing-library">
+<h2>Import existing files</h2>
+<ol>
+<li>Add your folders under <strong>Settings → Media Management</strong>.</li>
+<li>Open <strong>Activity → Library Import</strong>.</li>
+<li>Match each unmapped folder to a book and import it.</li>
+</ol>
+</section>
+
+<section id="series">
+<h2>Series and exclusions</h2>
+<ol>
+<li>Open a series from any of its books.</li>
+<li>Select <strong>Request series</strong>.</li>
+<li>Check the books you want. Novellas and prequels start unchecked.</li>
+<li>Managers: keep <strong>Remember exclusions for this series</strong> checked to save them.</li>
+</ol>
+<p>Excluded books are skipped by series requests and searches and do not count toward progress. Managers include them again from the series page.</p>
+<p>Omnibus and box-set editions are shown as their parts.</p>
+<figure>
+<a href="../assets/screenshots/series.webp"><img class="shot" src="../assets/screenshots/series.webp" width="1280" height="800" loading="lazy" alt="Series page listing books in reading order"></a>
+<figcaption>Series page</figcaption>
+</figure>
+</section>
+
+<section id="packs">
+<h2>Packs and import review</h2>
+<p>A release holding several books (a trilogy, "Books 1-3") downloads once and is split into separate library items. Bookarr searches for packs first when 2 or more books of a series are missing.</p>
+<p>When a file cannot be matched, the download stays blocked until you review it:</p>
+<ol>
+<li>Open <strong>Activity → Queue</strong> and select <strong>Review import</strong>.</li>
+<li>Assign each file or folder to a book, or skip it.</li>
+<li>Preview the destination names.</li>
+<li>Import.</li>
+</ol>
+<figure>
+<a href="../assets/screenshots/import-review.webp"><img class="shot" src="../assets/screenshots/import-review.webp" width="1280" height="800" loading="lazy" alt="Import review assigning files of a pack to books"></a>
+<figcaption>Import review</figcaption>
+</figure>
+</section>
+
+<section id="manual">
+<h2>Manual downloads</h2>
+<ol>
+<li>Open a book (or series) and select <strong>Add download</strong> on its Manage card.</li>
+<li>Paste a magnet link or a .torrent/.nzb URL, or drop the file (.torrent up to 5 MB, .nzb up to 20 MB).</li>
+<li>Pick a client and confirm.</li>
+</ol>
+<p>The download is then tracked and imported like an automatic grab. Needs the Manage library permission.</p>
+</section>
+
+<section id="kindle">
+<h2>Kindle</h2>
+<p>Copy the file marked <strong>Best for Kindle</strong> to the Kindle's <code>documents</code> folder over USB. Preference order: AZW3, AZW, MOBI, KFX, PRC, PDF, TXT.</p>
+<p>To convert an EPUB-only book:</p>
+<ol>
+<li>Use a <code>-calibre</code> image tag, or install calibre next to the binary.</li>
+<li>Select <strong>Convert</strong> on the book page (needs Download).</li>
+<li>Watch progress on the page or under <strong>Activity → Conversions</strong>.</li>
+</ol>
+<p>Tick <strong>Kindle compatible</strong> when requesting an ebook to convert it automatically after import.</p>
+</section>
+
+<section id="preview">
+<h2>Ebook preview</h2>
+<p>Select the preview icon on an EPUB or PDF file to read it in the browser before downloading. AZW3 and MOBI rows preview the book's EPUB when there is one.</p>
+<p>Preview needs the Download permission, and its links expire after 1 hour.</p>
+<figure>
+<a href="../assets/screenshots/preview.webp"><img class="shot" src="../assets/screenshots/preview.webp" width="1280" height="800" loading="lazy" alt="Ebook preview with chapter navigation"></a>
+<figcaption>Preview</figcaption>
+</figure>
+</section>
+
+      <p class="next"><a href="reading.html">Next: track what you read</a></p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

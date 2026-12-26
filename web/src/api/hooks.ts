@@ -13,7 +13,6 @@ import type {
   ProwlarrIndexer,
   ProwlarrSettings,
   QualityProfile,
-  RequestCounts,
   RequestDTO,
   RootFolder,
   StatusResponse,
@@ -46,9 +45,6 @@ export const useRequests = (params: { filter?: string; mine?: boolean; take: num
   if (params.mine) query.set('mine', '1')
   return useSWR<Page<RequestDTO>>(`requests?${query}`, { keepPreviousData: true })
 }
-
-export const useRequestCount = (enabled: boolean) =>
-  useSWR<RequestCounts>(enabled ? 'requests/count' : null, { refreshInterval: 60_000 })
 
 /**
  * "Load more" pagination. keyFor maps a zero-based page index to an API path,

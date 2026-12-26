@@ -28,6 +28,7 @@ var settingSections = map[string]reflect.Type{
 	keyAcquisition:     reflect.TypeFor[Acquisition](),
 	keyConversion:      reflect.TypeFor[Conversion](),
 	keyProwlarr:        reflect.TypeFor[Prowlarr](),
+	keyNotifications:   reflect.TypeFor[Notifications](),
 }
 
 // envField is one overridden field of a section struct.
@@ -154,7 +155,17 @@ func checkValue(setting string, value reflect.Value) error {
 		return between(0, 1_000_000)
 	case "prowlarr.syncIntervalMinutes":
 		return between(1, 525600)
-	case "prowlarr.url":
+	case "notifications.smtpSecurity":
+		return oneOf("starttls", "tls", "none")
+	case "notifications.smtpPort":
+		return between(1, 65535)
+	case "notifications.ntfyPriority":
+		return between(1, 5)
+	case "notifications.emailEvents", "notifications.webhookEvents", "notifications.ntfyEvents":
+		if slices.ContainsFunc(value.Interface().([]string), func(e string) bool { return !slices.Contains(NotificationEvents, e) }) {
+			return fmt.Errorf("must be a comma separated list of %s", strings.Join(NotificationEvents, ", "))
+		}
+	case "prowlarr.url", "notifications.webhookUrl", "notifications.ntfyUrl":
 		u, err := url.Parse(value.String())
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return errors.New("must be an http(s) URL")

@@ -1,9 +1,10 @@
 VERSION ?= $(patsubst v%,%,$(shell git describe --tags --always --dirty 2>/dev/null || echo dev))
-GOFLAGS_RELEASE = -trimpath -ldflags "-s -w -X main.version=$(VERSION)"
+COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null)
+GOFLAGS_RELEASE = -trimpath -ldflags "-s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)"
 GOBUILD = CGO_ENABLED=0 go build $(GOFLAGS_RELEASE) -o bin/bookarr ./cmd/bookarr
 PLATFORMS = linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: web build build-go test lint run dev docker docker-calibre docker-calibre-base release-snapshot clean
+.PHONY: web build build-go test lint run dev demo docker docker-calibre docker-calibre-base release-snapshot clean
 
 # Build the SPA into internal/webui/static/dist (embedded by the Go build).
 web:
@@ -33,13 +34,19 @@ dev:
 	@echo '  BOOKARR__APP__DEV=true go run ./cmd/bookarr'
 	@echo '  cd web && npm ci && npm run dev'
 
+# Throwaway instance with public domain sample data, for screenshots. Builds the
+# web UI first only when there is none; see tools/demo/README.md.
+demo:
+	@test -f internal/webui/static/dist/index.html || $(MAKE) web
+	go run ./tools/demo
+
 docker:
-	VERSION=$(VERSION) docker buildx bake --load alpine
+	VERSION=$(VERSION) COMMIT=$(COMMIT) docker buildx bake --load alpine
 
 # Image with calibre, for EPUB to Kindle conversion. To use a locally built base:
 #   make docker-calibre-base docker-calibre CALIBRE_BASE=bookarr-calibre-base:local
 docker-calibre:
-	VERSION=$(VERSION) docker buildx bake --load calibre
+	VERSION=$(VERSION) COMMIT=$(COMMIT) docker buildx bake --load calibre
 
 docker-calibre-base:
 	docker build -t bookarr-calibre-base:local docker/calibre-base

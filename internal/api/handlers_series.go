@@ -16,13 +16,18 @@ import (
 func (s *Server) registerSeriesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/series/{foreignId}", auth.RequireUser(s.handleSeries))
 	mux.HandleFunc("GET /api/v1/library/series", auth.RequireUser(s.handleLibrarySeries))
+	mux.HandleFunc("PUT /api/v1/series/{foreignId}/exclusions", auth.Require(model.PermManageLibrary, s.handleSeriesExclusions))
 }
 
-// handleSeries merges the providers' view of a series with the library. Like
-// book pages, series in the library stay viewable without the providers.
 func (s *Server) handleSeries(w http.ResponseWriter, r *http.Request) {
+	s.writeSeries(w, r, r.PathValue("foreignId"))
+}
+
+// writeSeries answers with the providers' view of a series merged with the
+// library. Like book pages, series in the library stay viewable without the
+// providers.
+func (s *Server) writeSeries(w http.ResponseWriter, r *http.Request, foreignID string) {
 	ctx := r.Context()
-	foreignID := r.PathValue("foreignId")
 	general, err := s.Store.General(ctx)
 	if err != nil {
 		s.fail(w, r, err)
@@ -59,6 +64,101 @@ func (s *Server) handleSeries(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dto)
 }
 
+// maxExclusions bounds one exclusion change.
+const maxExclusions = 500
+
+// handleSeriesExclusions leaves books out of a series, or takes them back in,
+// and answers with the updated series.
+func (s *Server) handleSeriesExclusions(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	foreignID := r.PathValue("foreignId")
+	var body struct {
+		ForeignIDs []string `json:"foreignIds"`
+		Excluded   *bool    `json:"excluded"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	ids := slices.DeleteFunc(body.ForeignIDs, func(id string) bool { return id == "" })
+	if len(ids) == 0 || len(ids) > maxExclusions || body.Excluded == nil {
+		writeError(w, http.StatusBadRequest, "foreignIds and excluded are required")
+		return
+	}
+	excluded := *body.Excluded
+	local, err := s.Store.GetSeriesByForeignID(ctx, foreignID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	// A series without library books gets its row with the first exclusion.
+	if local == nil && excluded {
+		general, err := s.Store.General(ctx)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		detail, err := s.Metadata.Series(ctx, foreignID, general.Languages)
+		if err != nil {
+			s.failUpstream(w, r, "Metadata lookup failed", err)
+			return
+		}
+		local = &store.Series{ForeignID: foreignID, Name: detail.Name, Description: detail.Description}
+		authors := detail.Authors
+		if len(authors) == 0 && len(detail.Works) > 0 {
+			authors = detail.Works[0].Authors
+		}
+		if len(authors) > 0 {
+			local.AuthorName = authors[0].Name
+		}
+		if err := s.Store.EnsureSeries(ctx, local); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if local != nil {
+		if !excluded {
+			if ids, err = s.withListedIDs(ctx, local.ForeignID, ids); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+		if err := s.Store.SetSeriesExclusions(ctx, local.ID, ids, excluded); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.writeSeries(w, r, foreignID)
+}
+
+// withListedIDs adds to ids the provider ids under which the series lists those
+// library books: a book may have been excluded before it joined the library
+// under another id.
+func (s *Server) withListedIDs(ctx context.Context, seriesID string, ids []string) ([]string, error) {
+	stored, err := s.Store.BooksByForeignIDs(ctx, ids)
+	if err != nil || len(stored) == 0 {
+		return ids, err
+	}
+	general, err := s.Store.General(ctx)
+	if err != nil {
+		return nil, err
+	}
+	detail, err := s.Metadata.Series(ctx, seriesID, general.Languages)
+	if err != nil {
+		s.Logger.Warn("series lookup failed", "foreignId", seriesID, "error", err)
+		return ids, nil
+	}
+	books := make([]*store.Book, 0, len(stored))
+	for _, b := range stored {
+		books = append(books, b)
+	}
+	for i := range detail.Works {
+		if store.MatchWork(&detail.Works[i], books) != nil {
+			ids = append(ids, detail.Works[i].ForeignID)
+		}
+	}
+	return ids, nil
+}
+
 // seriesDTO adds library and request state to a provider series; local is the
 // stored series or nil.
 func (s *Server) seriesDTO(ctx context.Context, detail *model.SeriesDetail, local *store.Series, u *store.User) (model.SeriesDTO, error) {
@@ -72,7 +172,11 @@ func (s *Server) seriesDTO(ctx context.Context, detail *model.SeriesDetail, loca
 		dto.Authors = detail.Authors
 	}
 	if local != nil {
-		dto.ID, dto.ForeignID = local.ID, local.ForeignID
+		dto.ForeignID = local.ForeignID
+		// The id is what series searches take; they need a library book.
+		if slices.ContainsFunc(books, func(b model.BookDTO) bool { return b.ID != 0 }) {
+			dto.ID = local.ID
+		}
 	}
 	return dto, nil
 }
@@ -83,7 +187,13 @@ func (s *Server) seriesDTO(ctx context.Context, detail *model.SeriesDetail, loca
 func (s *Server) seriesBooks(ctx context.Context, detail *model.SeriesDetail, local *store.Series, u *store.User) ([]model.BookDTO, error) {
 	var linked []*store.Book // not yet claimed by a work
 	position := map[int64]string{}
+	var exclusions map[string]bool
 	if local != nil {
+		all, err := s.Store.SeriesExclusions(ctx, []int64{local.ID})
+		if err != nil {
+			return nil, err
+		}
+		exclusions = all[local.ID]
 		members, err := s.Store.SeriesBookIDs(ctx, []int64{local.ID}, false)
 		if err != nil {
 			return nil, err
@@ -139,10 +249,13 @@ func (s *Server) seriesBooks(ctx context.Context, detail *model.SeriesDetail, lo
 	if local != nil {
 		seriesID = local.ForeignID
 	}
+	excluded := make([]bool, len(works))
 	for i, b := range books {
+		excluded[i] = exclusions[works[i].ForeignID]
 		if b == nil {
 			continue
 		}
+		excluded[i] = excluded[i] || exclusions[b.ForeignID]
 		pos := cmp.Or(works[i].SeriesPosition, position[b.ID])
 		works[i] = workFromBook(*b)
 		works[i].Series, works[i].SeriesForeignID, works[i].SeriesPosition = detail.Name, seriesID, pos
@@ -151,10 +264,17 @@ func (s *Server) seriesBooks(ctx context.Context, detail *model.SeriesDetail, lo
 		w := workFromBook(*b)
 		w.Series, w.SeriesForeignID, w.SeriesPosition = detail.Name, seriesID, position[b.ID]
 		works, books = append(works, w), append(books, b)
+		excluded = append(excluded, exclusions[b.ForeignID])
 	}
 	out, err := s.assembleBooks(ctx, works, books, u)
-	if err != nil || len(linked) == 0 {
-		return out, err
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Excluded = excluded[i]
+	}
+	if len(linked) == 0 {
+		return out, nil
 	}
 	// The added books go where their position says; unnumbered ones last.
 	number := func(b model.BookDTO) float64 {
@@ -201,8 +321,15 @@ func (s *Server) localSeriesDTOs(ctx context.Context, series []store.Series, lib
 	if err != nil {
 		return nil, err
 	}
+	exclusions, err := s.Store.SeriesExclusions(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]model.SeriesDTO, len(series))
 	for i, v := range series {
+		for j := range dtos[:counts[i]] {
+			dtos[j].Excluded = exclusions[v.ID][dtos[j].ForeignID]
+		}
 		out[i] = newSeriesDTO(v.ForeignID, v.Name, dtos[:counts[i]:counts[i]])
 		dtos = dtos[counts[i]:]
 		out[i].ID, out[i].Description = v.ID, v.Description
@@ -223,8 +350,12 @@ func newSeriesDTO(foreignID, name string, books []model.BookDTO) model.SeriesDTO
 		dto.CoverURL = books[0].CoverURL
 	}
 	for _, mt := range model.MediaTypes {
-		stats := model.SeriesStats{Total: len(books)}
+		var stats model.SeriesStats
 		for _, b := range books {
+			if b.Excluded {
+				continue
+			}
+			stats.Total++
 			switch m := b.Media[mt]; {
 			case m.Status == model.StatusAvailable:
 				stats.Available++

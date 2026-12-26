@@ -23,6 +23,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	s.registerLiveRoutes(mux)
 	s.registerSeriesRoutes(mux)
 	s.registerShelfRoutes(mux)
+	s.registerShellRoutes(mux)
+	s.registerNotifyRoutes(mux)
+	s.registerManualDownloadRoutes(mux)
+	s.registerPreviewRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
@@ -31,6 +35,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 type statusResponse struct {
 	Version        string   `json:"version"`
+	Commit         string   `json:"commit"`
 	Initialized    bool     `json:"initialized"`
 	AppTitle       string   `json:"appTitle"`
 	PlexConfigured bool     `json:"plexConfigured"`
@@ -80,6 +85,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, statusResponse{
 		Version:        s.Version,
+		Commit:         s.Commit,
 		Initialized:    users > 0,
 		AppTitle:       general.AppTitle,
 		PlexConfigured: plex.MachineID != "",

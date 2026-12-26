@@ -11,6 +11,7 @@ import (
 
 	"github.com/notnedm/bookarr/internal/downloadclient"
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
@@ -129,6 +130,7 @@ func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []fa
 		case d.DownloadClientID == 0:
 			d.Status, d.Error, d.ETASeconds = model.DownloadImportBlocked, clientRemoved, 0
 			errs = append(errs, s.save(ctx, &d))
+			s.alert(ctx, notify.ImportBlocked, d)
 		default:
 			tracked[d.ID] = true
 			byClient[d.DownloadClientID] = append(byClient[d.DownloadClientID], d)
@@ -211,6 +213,7 @@ func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []fa
 			case !found && (d.Status == model.DownloadCompleted || d.Status == model.DownloadImporting):
 				d.Status, d.Error = model.DownloadImportBlocked, "download was removed from the client before it could be imported"
 				errs = append(errs, s.save(ctx, &d))
+				s.alert(ctx, notify.ImportBlocked, d)
 			case !found:
 				failed, err = s.fail(ctx, d, covered[d.ID], "download disappeared from the client", failed)
 				errs = append(errs, err)
@@ -293,6 +296,7 @@ func (s *Service) fail(ctx context.Context, d store.Download, mediaIDs []int64, 
 	if err := s.save(ctx, &d); err != nil {
 		return failed, err
 	}
+	s.alert(ctx, notify.DownloadFailed, d)
 	for _, mediaID := range mediaIDs {
 		if err := s.blocklist(ctx, d, mediaID, reason); err != nil {
 			return failed, err
@@ -427,6 +431,7 @@ func (s *Service) importCompleted(ctx context.Context, c completed) error {
 				return errors.Join(merr, s.saveResult(ctx, d))
 			}
 		}
+		s.alert(ctx, notify.ImportBlocked, d)
 		return s.saveResult(ctx, d)
 	}
 	return s.markImported(ctx, c)
@@ -494,12 +499,17 @@ func (s *Service) SearchMissing(ctx context.Context) error {
 		}
 	}
 
-	// Packs first: one download can fill several books of a series.
-	series, err := s.missingSeries(ctx, media)
+	bookIDs := make([]int64, len(media))
+	for i := range media {
+		bookIDs[i] = media[i].BookID
+	}
+	memberships, err := s.st.SeriesForBooks(ctx, bookIDs)
 	if err != nil {
 		return err
 	}
-	for _, k := range series {
+
+	// Packs first: one download can fill several books of a series.
+	for _, k := range missingSeries(media, memberships) {
 		if err := pause(); err != nil {
 			return err
 		}
@@ -525,10 +535,33 @@ func (s *Service) SearchMissing(ctx context.Context) error {
 		return err
 	}
 
+	// Excluding a book only takes it out of series automation: one that was
+	// asked for by itself is still searched.
+	excluded := func(bookID int64) bool {
+		return slices.ContainsFunc(memberships[bookID], func(bs store.BookSeries) bool { return bs.Excluded })
+	}
+	var excludedIDs []int64
+	for _, id := range bookIDs {
+		if excluded(id) {
+			excludedIDs = append(excludedIDs, id)
+		}
+	}
+	requests, err := s.st.LatestRequests(ctx, excludedIDs)
+	if err != nil {
+		return err
+	}
+
 	for i := range media {
 		m := &media[i]
 		if _, ok := active[m.ID]; ok {
 			continue
+		}
+		if excluded(m.BookID) {
+			// A fulfilled request is "available"; it still covers upgrades.
+			status := requests[m.BookID][m.MediaType].Status
+			if status != model.RequestApproved && status != model.RequestAvailable {
+				continue
+			}
 		}
 		if m.Status == store.MediaAvailable {
 			profile, err := s.profile(ctx, m)

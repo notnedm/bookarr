@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import useSWR, { mutate } from 'swr'
 import { useAuth } from '../auth/AuthProvider'
 import { useToast } from '../components/ui/Toast'
-import { api, errorMessage } from './client'
-import type { BookDTO, Page, ServerWrappedDTO, ShelfEntry, ShelfItemDTO, ShelfStatus, WrappedDTO } from './types'
+import { ApiError, api, apiUrl, errorMessage } from './client'
+import type { BookDTO, Page, ServerUnboundDTO, ShelfEntry, ShelfItemDTO, ShelfStatus, UnboundDTO } from './types'
 
 export type ShelfSort = 'updated' | 'added' | 'title'
 
@@ -22,10 +22,60 @@ export const useShelfList = (status: ShelfStatus, sort: ShelfSort, take: number,
 
 export const useShelfCounts = () => useSWR<Record<ShelfStatus, number>>('me/shelf/counts')
 
-export const useWrapped = (year: number) => useSWR<WrappedDTO>(`me/wrapped/${year}`)
+/** Years, newest first, in which the user has something to show in Unbound. */
+export const useUnboundYears = (enabled = true) => useSWR<{ years: number[] }>(enabled ? 'me/unbound' : null)
+
+/** One Goodreads or StoryGraph import; counts grow while it runs. */
+export interface ShelfImport {
+  importId: string
+  source: 'goodreads' | 'storygraph'
+  status: 'running' | 'completed' | 'failed'
+  done: number
+  total: number
+  added: number
+  updated: number
+  unmatched: number
+  skipped: number
+  unmatchedRows: { title: string; author: string; isbn: string }[]
+  error?: string
+}
+
+const LATEST_IMPORT = 'me/shelf/imports/latest'
+
+/** The user's most recent import; null when the server remembers none. */
+export function useLatestImport() {
+  const load = () =>
+    api.get<ShelfImport>(LATEST_IMPORT).catch((error: unknown) => {
+      // Also after a restart: a running import that is gone must not linger.
+      if (error instanceof ApiError && error.status === 404) return null
+      throw error
+    })
+  return useSWR<ShelfImport | null>(LATEST_IMPORT, load, {
+    refreshInterval: (latest) => (latest?.status === 'running' ? 1000 : 0),
+  })
+}
+
+/** Uploads a library export and starts importing it. */
+export async function startShelfImport(file: File) {
+  const body = new FormData()
+  body.set('file', file)
+  const response = await fetch(apiUrl('me/shelf/import'), { method: 'POST', credentials: 'same-origin', body })
+  // 409: an import is already running; show that one instead.
+  if (!response.ok && response.status !== 409) {
+    const payload = (await response.json().catch(() => null)) as { error?: string } | null
+    throw new ApiError(response.status, payload?.error ?? `Upload failed (${response.status})`)
+  }
+  await mutate(LATEST_IMPORT)
+}
+
+/** Refetches everything an import changes. */
+export const revalidateShelf = () =>
+  mutate((key) => typeof key === 'string' && key !== LATEST_IMPORT && (key.startsWith('me/shelf') || key.startsWith('me/unbound') || key.startsWith('unbound/')))
+
+export const useUnbound = (year: number) => useSWR<UnboundDTO>(`me/unbound/${year}`)
 
 /** Server-wide aggregates; pass enabled only for users with MANAGE_USERS. */
-export const useServerWrapped = (year: number, enabled: boolean) => useSWR<ServerWrappedDTO>(enabled ? `wrapped/${year}` : null)
+export const useServerUnbound = (year: number, enabled: boolean) => useSWR<ServerUnboundDTO>(enabled ? `unbound/${year}` : null)
 
 /** Patches the entry: omitted fields keep their stored value. */
 export const setShelf = (foreignId: string, body: ShelfUpdate) => api.put<ShelfItemDTO>(`me/shelf/${encodeURIComponent(foreignId)}`, body)
@@ -61,7 +111,7 @@ function publish(key: string, override: Override) {
 
 function revalidate(foreignId: string) {
   const bookKey = `book/${encodeURIComponent(foreignId)}`
-  void mutate((key) => typeof key === 'string' && (key === bookKey || key.startsWith('me/shelf') || key.startsWith('me/wrapped/') || key.startsWith('wrapped/')))
+  void mutate((key) => typeof key === 'string' && (key === bookKey || key.startsWith('me/shelf') || key.startsWith('me/unbound') || key.startsWith('unbound/')))
 }
 
 /** The signed-in user's shelf state for a book, updated optimistically. */

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
@@ -16,10 +17,22 @@ import (
 // availability changes are not announced again.
 const notificationRetention = 90 * 24 * time.Hour
 
-func (s *Service) notify(ctx context.Context, userID int64, n model.NotificationDTO) {
-	if s.Notify != nil && userID != 0 {
+// notify delivers n, about mediaID, to the user in the app and externally.
+func (s *Service) notify(ctx context.Context, userID, mediaID int64, n model.NotificationDTO) {
+	if userID == 0 {
+		return
+	}
+	if s.Notify != nil {
 		s.Notify(ctx, userID, n)
 	}
+	event := n.Type
+	if event == "request.available" {
+		event = notify.MediaAvailable
+	}
+	notify.Emit(ctx, s.Sender, notify.Event{
+		Type: event, Title: n.Title, Message: n.Body, MediaID: mediaID,
+		User: &notify.User{ID: userID}, Audience: notify.AudienceUser,
+	})
 }
 
 // bookLink is the SPA path of a book, escaped like encodeURIComponent.
@@ -34,6 +47,7 @@ func bookLink(foreignID string) string {
 // succeeded.
 func (s *Service) AfterImport(ctx context.Context, mediaID int64) {
 	ctx = context.WithoutCancel(ctx)
+	s.RefreshUnmapped()
 	if err := s.afterImport(ctx, mediaID); err != nil {
 		s.logger.Warn("library: after import", "media", mediaID, "error", err)
 	}
@@ -82,7 +96,7 @@ func (s *Service) afterImport(ctx context.Context, mediaID int64) error {
 			return err
 		}
 		if !sent {
-			s.notify(ctx, userID, n)
+			s.notify(ctx, userID, mediaID, n)
 		}
 	}
 
@@ -99,7 +113,7 @@ func (s *Service) afterImport(ctx context.Context, mediaID int64) error {
 			true: "there is no EPUB to convert.", false: "conversion is not available.",
 		}[errors.Is(err, ErrNoEPUB)]
 		for _, userID := range kindle {
-			s.notify(ctx, userID, failed)
+			s.notify(ctx, userID, mediaID, failed)
 		}
 	}
 	return err
@@ -128,7 +142,7 @@ func (s *Service) notifyWatchlist(ctx context.Context, t importTarget, requester
 			return err
 		}
 		if !sent {
-			s.notify(ctx, userID, n)
+			s.notify(ctx, userID, t.media.ID, n)
 		}
 	}
 	return nil
@@ -162,6 +176,6 @@ func (s *Service) notifyConversion(ctx context.Context, job *store.ConversionJob
 	}
 	n := conversionNotice(job.BookTitle, job.BookForeignID, job.Status)
 	for _, userID := range users {
-		s.notify(ctx, userID, n)
+		s.notify(ctx, userID, job.MediaID, n)
 	}
 }

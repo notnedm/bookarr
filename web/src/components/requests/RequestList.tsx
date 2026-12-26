@@ -24,9 +24,53 @@ interface RequestListProps {
   mine?: boolean
   page: number
   onPageChange: (page: number) => void
+  /** Replaces the default text of the empty state. */
+  emptyDescription?: string
 }
 
-export function RequestList({ filter, mine, page, onPageChange }: RequestListProps) {
+/** The most the API returns at once; beyond it the needs-action filter pages. */
+const NEEDS_ACTION_LIMIT = 100
+
+/** Every request: those waiting for a manager first, then the rest, newest first. */
+export function PrioritisedRequestList({ page, onPageChange }: Pick<RequestListProps, 'page' | 'onPageChange'>) {
+  const { data, error } = useRequests({ filter: 'needs-action', take: NEEDS_ACTION_LIMIT })
+  const waiting = !!data?.total
+
+  return (
+    <div className="space-y-8">
+      {!data && error && <EmptyState title="Couldn't load the requests needing action" description={errorMessage(error)} />}
+      {waiting && (
+        <section>
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-white">
+            Needs action <Badge color="yellow">{data.total}</Badge>
+          </h2>
+          <RequestCards requests={data.results} />
+          {data.total > data.results.length && (
+            <Link to="?filter=needs-action" className="mt-3 inline-block text-sm text-indigo-400 hover:underline">
+              Show all {data.total}
+            </Link>
+          )}
+        </section>
+      )}
+      <section>
+        {waiting && <h2 className="mb-3 text-lg font-bold text-white">Everything else</h2>}
+        <RequestList filter="other" page={page} onPageChange={onPageChange} emptyDescription={waiting ? 'Nothing else has been requested.' : 'Requested books show up here.'} />
+      </section>
+    </div>
+  )
+}
+
+function RequestCards({ requests }: { requests: RequestDTO[] }) {
+  return (
+    <ul className="space-y-4">
+      {requests.map((request) => (
+        <RequestCard key={request.id} request={request} />
+      ))}
+    </ul>
+  )
+}
+
+export function RequestList({ filter, mine, page, onPageChange, emptyDescription }: RequestListProps) {
   const { data, error, isLoading } = useRequests({ filter, mine, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE })
 
   if (isLoading) {
@@ -44,13 +88,9 @@ export function RequestList({ filter, mine, page, onPageChange }: RequestListPro
   return (
     <>
       {data.results.length === 0 ? (
-        <EmptyState icon={InboxStackIcon} title="No requests" description={filter === 'all' ? 'Requested books show up here.' : 'No requests match this filter.'} />
+        <EmptyState icon={InboxStackIcon} title="No requests" description={emptyDescription ?? (filter === 'all' ? 'Requested books show up here.' : 'No requests match this filter.')} />
       ) : (
-        <ul className="space-y-4">
-          {data.results.map((request) => (
-            <RequestCard key={request.id} request={request} />
-          ))}
-        </ul>
+        <RequestCards requests={data.results} />
       )}
       {(pages > 1 || page > 1) && (
         <div className="mt-6 flex items-center justify-between gap-3 text-sm text-gray-400">

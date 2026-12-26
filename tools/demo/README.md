@@ -1,0 +1,56 @@
+# Bookarr demo instance
+
+A throwaway Bookarr filled with public domain books, for screenshots. Fake Open
+Library, Audible, Prowlarr, Transmission and SABnzbd run inside the demo
+process. The only outbound request is Bookarr's update check against GitHub
+(the About page shows "Up to date" when it succeeds).
+
+```sh
+make demo                             # builds the web UI first if there is none
+go run ./tools/demo -port 9000        # another port
+go run ./tools/demo -bin bin/bookarr  # an already built binary
+```
+
+Run it from the repository root. It builds `cmd/bookarr` (reporting version
+0.3.0), seeds it, prints `Bookarr demo ready: http://127.0.0.1:8789` and runs
+until Ctrl-C, which removes its temporary directory. Run `make web` first after
+changing the frontend.
+
+| User | Password | Role |
+|---|---|---|
+| `admin` | `demo-password-1` | owner; take the screenshots as this user |
+| `reader` | `demo-password-1` | can request and download |
+
+With calibre installed the Kindle copy of *The Wonderful Wizard of Oz* is a real
+AZW3 conversion; without it that book gets a PDF instead.
+
+## Screenshots
+
+1. Use Chromium with a 1280×800 viewport at `deviceScaleFactor: 1.5` (1920×1200 images).
+2. Wait about 3 s per page so covers load, and move the mouse off the cards.
+3. Save each page as PNG, then convert: `cwebp -q 82 page.png -o site/assets/screenshots/<file>`.
+
+Paths below are relative to the printed URL.
+
+| File | Page | What must be visible |
+|---|---|---|
+| `discover.webp` | `/` | Unbound banner, Recently Added and Recent Requests rows with covers, format pills and status dots; badges in the sidebar |
+| `book.webp` | `/book/ol:OL9000001W` | *The Wonderful Wizard of Oz*: ebook and audiobook panels both Available, narrator and duration, "Best for Kindle" chip on the file list |
+| `series.webp` | `/series/audible%3Aseries%3AB0DEMOOZ00` | Oz series: availability counts, books 1–5 with covers, "Request series" |
+| `requests.webp` | `/requests` | "Needs action": pending requests with Approve/Decline |
+| `watchlist.webp` | `/watchlist` | "Want to read" tab with covers, tab counts, Import button |
+| `unbound.webp` | `/unbound/<current year>` | books finished, pages, hours listened |
+| `activity.webp` | `/activity/queue` | a torrent and a usenet download in progress, the Sherlock Holmes pack "Import blocked", the failed Time Machine |
+| `import-review.webp` | `/activity/queue` → "Review import" | two files matched to their books, one "Choose a book…" |
+| `settings-notifications.webp` | `/settings/notifications` | the Email card with its events (example.com values) |
+| `about.webp` | `/settings/about` | version 0.3.0 and the system table |
+| `preview.webp` | `/book/ol:OL9000001W` → eye button on the EPUB | the preview modal on chapter "The Cyclone" |
+
+The seeded notification agents point at `example.com` hosts. Do not press their
+Test buttons while taking screenshots.
+
+## Changing the data
+
+The catalogue is in `catalog.go`, the seed steps in `seed.go`. Add a cover to
+`covers/` (at most 60 KB, public domain) and record it in `covers/SOURCES.md`.
+Book and series URLs follow catalogue order, so append new books at the end.

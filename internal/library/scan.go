@@ -33,6 +33,7 @@ func (s *Service) ScanMedia(ctx context.Context, mediaID int64) error {
 
 // ScanAll scans every media; one failure does not stop the others.
 func (s *Service) ScanAll(ctx context.Context) error {
+	defer s.RefreshUnmapped()
 	// Held throughout so the records loaded here stay current.
 	s.diskMu.Lock()
 	defer s.diskMu.Unlock()
@@ -233,6 +234,7 @@ func (s *Service) Unmapped(ctx context.Context) ([]UnmappedFolder, error) {
 		}
 	}
 	slices.SortFunc(out, func(a, b UnmappedFolder) int { return naturalCompare(a.Path, b.Path) })
+	s.unmatched.Store(int64(len(out)))
 	return out, nil
 }
 

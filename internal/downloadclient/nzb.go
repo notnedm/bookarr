@@ -30,6 +30,18 @@ func FetchNZB(ctx context.Context, hc *http.Client, url string) ([]byte, error) 
 	return f.body, nil
 }
 
+// FetchFile downloads what a user-supplied http(s) link points at, up to 20 MiB,
+// following up to five redirects; a redirect to magnet: returns the magnet link
+// instead. name is the served file name, "" when unknown. The content is not
+// checked. Errors never include more of the URL than its host.
+func FetchFile(ctx context.Context, hc *http.Client, url string) (data []byte, name, magnet string, err error) {
+	f, err := fetch(ctx, hc, url, "download", maxNZBBytes)
+	return f.body, f.name, f.magnet, err
+}
+
+// CheckNZB reports why data is not a complete NZB document listing files.
+func CheckNZB(data []byte) error { return checkNZB(data) }
+
 // checkNZB streams through the XML, requiring an <nzb> root with a <file>.
 func checkNZB(nzb []byte) error {
 	dec := xml.NewDecoder(bytes.NewReader(nzb))

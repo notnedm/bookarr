@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import { useQualityProfiles, useRootFolders } from '../../api/hooks'
 import { MEDIA_LABELS, MEDIA_TYPES, Permission, type BookDTO, type HistoryDTO, type MediaFileDTO, type MediaType } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
+import { AddDownloadButton } from './AddDownloadModal'
 import { MediaPill, StatusBadge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox, Select, Toggle } from '../ui/form'
@@ -215,6 +216,7 @@ function MediaCard({ book, bookId, type, history }: MediaCardProps) {
           <UserIcon />
           Interactive search
         </Button>
+        <AddDownloadButton path={path} type={type} />
       </div>
 
       <div>

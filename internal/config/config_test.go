@@ -166,7 +166,7 @@ func TestLoadAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Auth.Method != "plex" || !slices.Equal(c.Auth.Methods, []string{"plex"}) || c.MethodEnabled("local") {
+	if c.Auth.Method != "local" || !slices.Equal(c.Auth.Methods, []string{"local"}) || c.MethodEnabled("plex") {
 		t.Errorf("auth = %+v", c.Auth)
 	}
 	o := c.OIDC

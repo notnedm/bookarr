@@ -1,6 +1,7 @@
-// Package downloadclient talks to Transmission, qBittorrent and SABnzbd. Every
-// download added through it carries the configured label or category
-// ("bookarr" by default), and only downloads carrying it are reported back.
+// Package downloadclient talks to Transmission, qBittorrent, SABnzbd and
+// NZBGet. Every download added through it carries the configured label or
+// category ("bookarr" by default), and only downloads carrying it are reported
+// back.
 package downloadclient
 
 import (
@@ -23,6 +24,7 @@ const (
 	KindTransmission = "transmission"
 	KindQBittorrent  = "qbittorrent"
 	KindSABnzbd      = "sabnzbd"
+	KindNZBGet       = "nzbget"
 )
 
 // Download protocols returned by Protocol.
@@ -37,7 +39,7 @@ func Protocol(kind string) string {
 	switch kind {
 	case KindTransmission, KindQBittorrent:
 		return protocolTorrent
-	case KindSABnzbd:
+	case KindSABnzbd, KindNZBGet:
 		return protocolUsenet
 	}
 	return ""
@@ -67,7 +69,7 @@ var ErrNotFound = errors.New("downloadclient: download not found")
 type Config struct {
 	ID          int64
 	Name        string
-	Kind        string // "transmission", "qbittorrent" or "sabnzbd"
+	Kind        string // "transmission", "qbittorrent", "sabnzbd" or "nzbget"
 	Host        string
 	Port        int
 	UseTLS      bool
@@ -80,19 +82,19 @@ type Config struct {
 }
 
 // AddRequest is a new download. Torrent clients take TorrentFile, which has
-// precedence, or URL; SABnzbd takes NZB.
+// precedence, or URL; usenet clients take NZB.
 type AddRequest struct {
 	URL         string // magnet or http(s) .torrent
 	TorrentFile []byte
 	NZB         []byte
-	Name        string // SABnzbd job name
-	DownloadDir string // overrides Config.DownloadDir; SABnzbd ignores both
+	Name        string // usenet job name
+	DownloadDir string // overrides Config.DownloadDir; usenet clients ignore both
 	Paused      bool
 }
 
 // Item is one download as reported by the client.
 type Item struct {
-	ID          string // lowercase info-hash, or SABnzbd nzo_id
+	ID          string // lowercase info-hash, SABnzbd nzo_id or NZBGet NZBID
 	Name        string
 	Status      string // queued|downloading|paused|seeding|completed|error
 	Progress    float64
@@ -141,6 +143,8 @@ func New(cfg Config, hc *http.Client) (Client, error) {
 		return newQBittorrent(cfg, hc)
 	case KindSABnzbd:
 		return newSABnzbd(cfg, hc), nil
+	case KindNZBGet:
+		return newNZBGet(cfg, hc), nil
 	default:
 		return nil, fmt.Errorf("downloadclient: unknown kind %q", cfg.Kind)
 	}

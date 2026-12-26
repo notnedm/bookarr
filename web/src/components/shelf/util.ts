@@ -7,8 +7,11 @@ export const SHELF_LABELS: Record<ShelfStatus, string> = { want: 'Want to read',
 /** Background of the bookmark per status. */
 export const SHELF_COLORS: Record<ShelfStatus, string> = { want: 'bg-indigo-500', reading: 'bg-amber-500', finished: 'bg-green-500' }
 
-/** The year a Wrapped is about: until 15 January it is still the one just ending. */
-export function wrappedYear(now = new Date()): number {
+/** Whether a shelf book comes from an import no provider could match: it has no book page. */
+export const isImported = (foreignId: string) => foreignId.startsWith('import:')
+
+/** The year an Unbound is about: until 15 January it is still the one just ending. */
+export function unboundYear(now = new Date()): number {
   return now.getMonth() === 0 && now.getDate() <= 15 ? now.getFullYear() - 1 : now.getFullYear()
 }
 

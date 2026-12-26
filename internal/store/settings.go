@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/notnedm/bookarr/internal/model"
 )
@@ -18,6 +19,7 @@ const (
 	keyMediaManagement = "mediaManagement"
 	keyMetadata        = "metadata"
 	keyAcquisition     = "acquisition"
+	keyNotifications   = "notifications"
 )
 
 // General is the "general" settings section.
@@ -60,6 +62,12 @@ type MetadataSettings struct {
 	GoogleBooksAPIKey string `json:"googleBooksApiKey"`
 	HardcoverAPIKey   string `json:"hardcoverApiKey"`
 	AudibleRegion     string `json:"audibleRegion"`
+
+	OpenLibraryURL       string `json:"openLibraryUrl"`
+	OpenLibraryCoversURL string `json:"openLibraryCoversUrl"`
+	GoogleBooksURL       string `json:"googleBooksUrl"`
+	HardcoverURL         string `json:"hardcoverUrl"`
+	AudibleURL           string `json:"audibleUrl"`
 }
 
 // Acquisition is the "acquisition" settings section.
@@ -70,6 +78,76 @@ type Acquisition struct {
 	QueuePollSeconds   int  `json:"queuePollSeconds"`
 	MinSeeders         int  `json:"minSeeders"`
 	RetryFailed        bool `json:"retryFailed"`
+}
+
+// Notification event types (ARCHITECTURE §18.2).
+const (
+	EventRequestPending      = "request.pending"
+	EventRequestApproved     = "request.approved"
+	EventRequestDeclined     = "request.declined"
+	EventMediaAvailable      = "media.available"
+	EventDownloadFailed      = "download.failed"
+	EventImportBlocked       = "import.blocked"
+	EventConversionCompleted = "conversion.completed"
+	EventConversionFailed    = "conversion.failed"
+	EventWatchlistAvailable  = "watchlist.available"
+)
+
+// NotificationEvents lists every event an agent can subscribe to. All of them
+// are selected by default.
+var NotificationEvents = []string{
+	EventRequestPending, EventRequestApproved, EventRequestDeclined, EventMediaAvailable,
+	EventDownloadFailed, EventImportBlocked, EventConversionCompleted, EventConversionFailed,
+	EventWatchlistAvailable,
+}
+
+// Notifications is the "notifications" settings section.
+type Notifications struct {
+	EmailEnabled         bool     `json:"emailEnabled"`
+	EmailEvents          []string `json:"emailEvents"`
+	SMTPHost             string   `json:"smtpHost"`
+	SMTPPort             int      `json:"smtpPort"`
+	SMTPSecurity         string   `json:"smtpSecurity"` // starttls|tls|none
+	SMTPUsername         string   `json:"smtpUsername"`
+	SMTPPassword         string   `json:"smtpPassword"`
+	EmailFrom            string   `json:"emailFrom"`
+	EmailFromName        string   `json:"emailFromName"`
+	EmailToManagers      bool     `json:"emailToManagers"`
+	EmailToUsers         bool     `json:"emailToUsers"`
+	EmailExtraRecipients []string `json:"emailExtraRecipients"`
+	WebhookEnabled       bool     `json:"webhookEnabled"`
+	WebhookURL           string   `json:"webhookUrl"`
+	WebhookEvents        []string `json:"webhookEvents"`
+	WebhookAuthHeader    string   `json:"webhookAuthHeader"`
+	WebhookTemplate      string   `json:"webhookTemplate"`
+	NtfyEnabled          bool     `json:"ntfyEnabled"`
+	NtfyURL              string   `json:"ntfyUrl"`
+	NtfyTopic            string   `json:"ntfyTopic"`
+	NtfyToken            string   `json:"ntfyToken"`
+	NtfyEvents           []string `json:"ntfyEvents"`
+	NtfyPriority         int      `json:"ntfyPriority"`
+}
+
+// Notifications returns the notification agent settings.
+func (s *Store) Notifications(ctx context.Context) (Notifications, error) {
+	return section(ctx, s, keyNotifications, Notifications{
+		EmailEvents:          slices.Clone(NotificationEvents),
+		SMTPPort:             587,
+		SMTPSecurity:         "starttls",
+		EmailFromName:        "Bookarr",
+		EmailToManagers:      true,
+		EmailToUsers:         true,
+		EmailExtraRecipients: []string{},
+		WebhookEvents:        slices.Clone(NotificationEvents),
+		NtfyURL:              "https://ntfy.sh",
+		NtfyEvents:           slices.Clone(NotificationEvents),
+		NtfyPriority:         3,
+	})
+}
+
+// SetNotifications stores the notification agent settings.
+func (s *Store) SetNotifications(ctx context.Context, v Notifications) error {
+	return s.setSection(ctx, keyNotifications, v)
 }
 
 // GetJSON decodes the setting at key into dst. Fields absent from the stored

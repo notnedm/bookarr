@@ -29,9 +29,12 @@ type seriesBook struct {
 	position string
 	files    []store.MediaFile
 	active   bool // already being downloaded
+	excluded bool // left out of the series: no release covers it
 }
 
-func (b *seriesBook) missing() bool { return b.media.Status == store.MediaMissing && !b.active }
+func (b *seriesBook) missing() bool {
+	return b.media.Status == store.MediaMissing && !b.active && !b.excluded
+}
 
 type seriesTarget struct {
 	name    string
@@ -83,7 +86,7 @@ func (s *Service) seriesTarget(ctx context.Context, seriesID int64, mt model.Med
 		_, downloading := active[media.ID]
 		t.books = append(t.books, seriesBook{
 			target:   target{media: &media, book: book, profile: profile},
-			position: r.Position, files: files[media.ID], active: downloading,
+			position: r.Position, files: files[media.ID], active: downloading, excluded: r.Excluded,
 		})
 		if len(book.Authors) > 0 && !slices.Contains(t.authors, book.Authors[0].Name) {
 			t.authors = append(t.authors, book.Authors[0].Name)
@@ -227,9 +230,13 @@ func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.Med
 	for _, r := range releases {
 		covered, isPack := m.cover(r.Title)
 		var books []*seriesBook
+		wantable := false // covers a book that is not excluded
 		for _, i := range covered {
-			if !t.books[i].active {
-				books = append(books, &t.books[i])
+			if b := &t.books[i]; !b.excluded {
+				wantable = true
+				if !b.active {
+					books = append(books, b)
+				}
 			}
 		}
 		first := &t.books[0]
@@ -244,6 +251,9 @@ func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.Med
 		case len(covered) == 0:
 			d = parser.EvaluatePack(profile, ref, r, 1)
 			reasons = append(reasons, "Does not match any book of the series")
+		case !wantable:
+			d = parser.EvaluatePack(profile, ref, r, len(covered))
+			reasons = append(reasons, "Only holds books excluded from the series")
 		case len(books) == 0:
 			d = parser.EvaluatePack(profile, ref, r, len(covered))
 			reasons = append(reasons, "Already being downloaded")
@@ -272,7 +282,9 @@ func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.Med
 		dto.IsPack = isPack
 		if len(books) == 0 {
 			for _, i := range covered {
-				books = append(books, &t.books[i])
+				if !t.books[i].excluded {
+					books = append(books, &t.books[i])
+				}
 			}
 		}
 		for _, b := range books {
@@ -382,18 +394,9 @@ func packMedia(books []model.PackBook) []int64 {
 	return ids
 }
 
-// missingSeries returns the series with two or more of the given media missing.
-func (s *Service) missingSeries(ctx context.Context, media []store.BookMedia) ([]seriesKey, error) {
-	var bookIDs []int64
-	for _, m := range media {
-		if m.Status == store.MediaMissing {
-			bookIDs = append(bookIDs, m.BookID)
-		}
-	}
-	series, err := s.st.SeriesForBooks(ctx, bookIDs)
-	if err != nil {
-		return nil, err
-	}
+// missingSeries returns the series with two or more of the given media missing;
+// series holds the memberships of their books.
+func missingSeries(media []store.BookMedia, series map[int64][]store.BookSeries) []seriesKey {
 	count := map[seriesKey]int{}
 	var out []seriesKey
 	for _, m := range media {
@@ -401,11 +404,14 @@ func (s *Service) missingSeries(ctx context.Context, media []store.BookMedia) ([
 			continue
 		}
 		for _, bs := range series[m.BookID] {
+			if bs.Excluded {
+				continue
+			}
 			k := seriesKey{bs.SeriesID, m.MediaType}
 			if count[k]++; count[k] == 2 {
 				out = append(out, k)
 			}
 		}
 	}
-	return out, nil
+	return out
 }

@@ -1,6 +1,6 @@
-import { ArrowPathIcon, ClipboardIcon } from '@heroicons/react/24/outline'
+import { ArrowPathIcon, ClipboardIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
-import { api } from '../../../api/client'
+import { api, errorMessage } from '../../../api/client'
 import { Permission, type GeneralSettings } from '../../../api/types'
 import { useAuth } from '../../../auth/AuthProvider'
 import { EnvHint } from '../../../components/admin/EnvHint'
@@ -49,7 +49,7 @@ export function GeneralSettingsPage() {
           </SettingsRow>
           {isAdmin && (
             <SettingsRow label="API key" description="Send as the X-Api-Key header for automation.">
-              <ApiKey value={value.apiKey ?? ''} envManaged={!!value.apiKeyEnvManaged} />
+              <ApiKey envManaged={!!value.apiKeyEnvManaged} />
               <EnvHint vars={[value.apiKeyEnvManaged ? 'BOOKARR__AUTH__APIKEY' : undefined]} />
             </SettingsRow>
           )}
@@ -59,47 +59,66 @@ export function GeneralSettingsPage() {
   )
 }
 
-function ApiKey({ value, envManaged }: { value: string; envManaged: boolean }) {
+const fetchApiKey = async () => (await api.get<{ apiKey: string }>('settings/general/api-key')).apiKey
+
+/** The key is only fetched to be shown or copied, and never cached. */
+function ApiKey({ envManaged }: { envManaged: boolean }) {
   const toast = useToast()
   const { busy, run } = useAction()
   const [confirm, setConfirm] = useState(false)
-  // Shown until the settings query (or an unsaved edit of it) carries the new key.
-  const [regenerated, setRegenerated] = useState<string>()
-  const key = regenerated ?? value
+  /** Set while revealed. */
+  const [key, setKey] = useState<string>()
+  const revealed = key !== undefined
+
+  const reveal = () => run('reveal', async () => setKey(await fetchApiKey()), undefined, false)
 
   async function copy() {
+    let value = key
     try {
-      await navigator.clipboard.writeText(key)
+      value ??= await fetchApiKey()
+      await navigator.clipboard.writeText(value)
       toast.success('API key copied')
-    } catch {
+    } catch (e) {
+      if (value === undefined) return toast.error(errorMessage(e))
+      // No clipboard over plain HTTP: show the key so it can be selected.
+      setKey(value)
       toast.error('Copy failed. Select the key and copy it manually.')
     }
   }
 
   async function regenerate() {
-    await run('regenerate', async () => setRegenerated((await api.post<{ apiKey: string }>('settings/general/regenerate-api-key')).apiKey), 'API key regenerated')
+    await run(
+      'regenerate',
+      async () => {
+        const next = (await api.post<{ apiKey: string }>('settings/general/regenerate-api-key')).apiKey
+        if (revealed) setKey(next)
+      },
+      'API key regenerated',
+    )
     setConfirm(false)
   }
 
   return (
     <div className="flex flex-wrap gap-2">
-      <TextInput readOnly aria-label="API key" value={key} onFocus={(e) => e.target.select()} className="min-w-48 flex-1 font-mono" />
+      <TextInput readOnly aria-label="API key" value={key ?? '••••••••'} onFocus={(e) => e.target.select()} className="min-w-48 flex-1 font-mono" />
+      <Button variant="secondary" loading={busy === 'reveal'} onClick={() => (revealed ? setKey(undefined) : void reveal())}>
+        {revealed ? <EyeSlashIcon /> : <EyeIcon />}
+        {revealed ? 'Hide' : 'Reveal'}
+      </Button>
       <Button variant="secondary" onClick={() => void copy()}>
         <ClipboardIcon />
         Copy
       </Button>
-      {!envManaged && (
-        <Button variant="secondary" onClick={() => setConfirm(true)}>
-          <ArrowPathIcon />
-          Regenerate
-        </Button>
-      )}
+      <Button variant="secondary" disabled={envManaged} onClick={() => setConfirm(true)}>
+        <ArrowPathIcon />
+        Regenerate
+      </Button>
       <ConfirmDialog
         open={confirm}
         title="Regenerate API key"
         message="Anything using the current key stops working."
         confirmLabel="Regenerate"
-        loading={!!busy}
+        loading={busy === 'regenerate'}
         onClose={() => setConfirm(false)}
         onConfirm={() => void regenerate()}
       />

@@ -12,7 +12,9 @@ const TABS = [
   ['download-clients', 'Download Clients'],
   ['metadata', 'Metadata'],
   ['acquisition', 'Acquisition'],
+  ['notifications', 'Notifications'],
   ['jobs', 'Jobs'],
+  ['about', 'About'],
 ].map(([path, label]) => ({ to: `/settings/${path}`, label }))
 
 export function SettingsPage() {

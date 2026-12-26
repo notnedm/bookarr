@@ -14,12 +14,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/events"
 	"github.com/notnedm/bookarr/internal/metadata"
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
@@ -54,10 +56,19 @@ type Service struct {
 	ConversionConcurrency int
 	convert               converter
 
+	// The number of folders Unmapped last listed, and the state of the
+	// background rescan that keeps it current.
+	unmatched       atomic.Int64
+	unmappedPending atomic.Bool
+	unmappedMu      sync.Mutex
+
 	// Events receives conversion updates and Notify delivers notifications;
 	// both may be nil. Set them before the service is used.
 	Events *events.Hub
 	Notify func(ctx context.Context, userID int64, n model.NotificationDTO)
+	// Sender mirrors those notifications to the external agents; nil sends
+	// nothing.
+	Sender notify.Sender
 
 	// DataDir is the application's data directory; ManualImport refuses paths
 	// inside it ("" = no restriction). Set it before the service is used.

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useBooks, useRequests } from '../api/hooks'
 import { SetupBanner } from '../components/admin/SetupBanner'
 import { Slider } from '../components/book/Slider'
-import { WrappedBanner } from '../components/shelf/WrappedBanner'
+import { UnboundBanner } from '../components/shelf/UnboundBanner'
 import { SUBJECTS, subjectLabel } from './subjects'
 
 function BookSlider({ title, path, href, emptyMessage }: { title: string; path: string; href?: string; emptyMessage?: string }) {
@@ -21,7 +21,7 @@ export function DiscoverPage() {
   return (
     <div className="space-y-6">
       <SetupBanner />
-      <WrappedBanner />
+      <UnboundBanner />
       <BookSlider title="Recently Added" path="discover/recently-added" href="/library?sort=added" emptyMessage="Nothing in the library yet." />
       <RecentRequests />
       <BookSlider title="Trending" path="discover/trending?page=1" href="/discover/trending" />

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reading · Bookarr docs</title>
+  <meta name="description" content="Watchlist, Unbound and Goodreads or StoryGraph import.">
+  <meta name="theme-color" content="#101828">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="../index.html"><img src="../assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+<p>Set up</p>
+<ul><li><a href="index.html">Quick start</a></li><li><a href="install.html">Install</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+<p>Use</p>
+<ul><li><a href="settings.html">Settings</a></li><li><a href="requests-and-library.html">Requests and library</a></li><li><a href="reading.html" aria-current="page">Reading</a></li><li><a href="notifications.html">Notifications</a></li></ul>
+<p>Maintain</p>
+<ul><li><a href="upgrading.html">Upgrading</a></li></ul>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Reading</h1>
+<p>Select the bookmark on any book to add it to your Watchlist. Your shelf is private to your account.</p>
+
+<section id="watchlist">
+<h2>Watchlist</h2>
+<ul>
+<li>Three tabs: <strong>Want to read</strong>, <strong>Reading</strong>, <strong>Finished</strong>.</li>
+<li>Set status, 1 to 5 stars and dates on the book page.</li>
+<li>You get a notification when a wanted book becomes available.</li>
+</ul>
+<figure>
+<a href="../assets/screenshots/watchlist.webp"><img class="shot" src="../assets/screenshots/watchlist.webp" width="1280" height="800" loading="lazy" alt="Watchlist with Want to read, Reading and Finished tabs"></a>
+<figcaption>Watchlist</figcaption>
+</figure>
+</section>
+
+<section id="unbound">
+<h2>Unbound</h2>
+<p>Open <strong>Unbound</strong> from the Watchlist page to see your year in books: totals, top authors and genres, a monthly chart and highlights.</p>
+<ul>
+<li>Only years with a finished book, request or download appear.</li>
+<li>Discover shows a banner from 1 December to 15 January.</li>
+<li>Users with Manage users also get <strong>Server Unbound</strong>: totals only, no names.</li>
+</ul>
+<figure>
+<a href="../assets/screenshots/unbound.webp"><img class="shot" src="../assets/screenshots/unbound.webp" width="1280" height="800" loading="lazy" alt="Unbound summary of a year of reading"></a>
+<figcaption>Unbound</figcaption>
+</figure>
+</section>
+
+<section id="import">
+<h2>Import from Goodreads or StoryGraph</h2>
+<p>Goodreads has no public API, so Bookarr reads the CSV export (up to 10 MB).</p>
+<ol>
+<li>Goodreads: open <strong>My Books → Import and export → Export Library</strong>. StoryGraph: use <strong>Manage Account → Export StoryGraph Library</strong>.</li>
+<li>Download the CSV file.</li>
+<li>In Bookarr open <strong>Watchlist → Import</strong> and drop the file.</li>
+<li>Review the summary and the unmatched list.</li>
+</ol>
+<p>Large libraries take a while: lookups run at 2 per second at most (about 4 minutes for 500 books). Unmatched books are kept and still count in Unbound.</p>
+<p>Existing entries change only when the import has a later date; empty ratings are filled in.</p>
+</section>
+
+      <p class="next"><a href="notifications.html">Next: get notified</a></p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

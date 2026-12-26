@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install · Bookarr docs</title>
+  <meta name="description" content="Install Bookarr with Docker Compose, docker run, Kubernetes or a binary.">
+  <meta name="theme-color" content="#101828">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="../index.html"><img src="../assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+<p>Set up</p>
+<ul><li><a href="index.html">Quick start</a></li><li><a href="install.html" aria-current="page">Install</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+<p>Use</p>
+<ul><li><a href="settings.html">Settings</a></li><li><a href="requests-and-library.html">Requests and library</a></li><li><a href="reading.html">Reading</a></li><li><a href="notifications.html">Notifications</a></li></ul>
+<p>Maintain</p>
+<ul><li><a href="upgrading.html">Upgrading</a></li></ul>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Install</h1>
+<p>Pick one method below, then open <code>http://localhost:8789</code>. Bookarr keeps its database in <code>/config</code>.</p>
+
+<section id="compose">
+<h2>Docker Compose</h2>
+<p>Save the file as <code>compose.yaml</code> and run <code>docker compose up -d</code>. The <a href="https://github.com/notnedm/bookarr/blob/main/docker-compose.example.yml">full example</a> adds Prowlarr, Transmission and SABnzbd.</p>
+<details>
+<summary>compose.yaml</summary>
+<div class="code" data-label="Docker Compose file"><pre tabindex="0"><code>services:
+  bookarr:
+    image: ghcr.io/notnedm/bookarr:latest  # pin X.Y.Z for Renovate
+    container_name: bookarr
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - UMASK=002
+      - TZ=Etc/UTC
+      - BOOKARR__ROOTFOLDERS__EBOOK=/data/media/ebooks
+      - BOOKARR__ROOTFOLDERS__AUDIOBOOK=/data/media/audiobooks
+    volumes:
+      - ./config:/config
+      - /srv/data:/data
+    ports:
+      - "8789:8789"
+    restart: unless-stopped</code></pre></div>
+</details>
+</section>
+
+<section id="docker-run">
+<h2>docker run</h2>
+<p>Run one command. <code>PUID</code> and <code>PGID</code> must be able to write to your media folders.</p>
+<details>
+<summary>Command</summary>
+<div class="code" data-label="docker run command"><pre tabindex="0"><code>docker run -d --name bookarr -p 8789:8789 \
+  -e PUID="$(id -u)" -e PGID="$(id -g)" -e TZ=Etc/UTC \
+  -v /srv/bookarr:/config -v /srv/data:/data \
+  --restart unless-stopped \
+  ghcr.io/notnedm/bookarr:latest</code></pre></div>
+</details>
+</section>
+
+<section id="kubernetes">
+<h2>Kubernetes</h2>
+<ol>
+<li>Create the claims <code>bookarr-config</code> and <code>media</code>.</li>
+<li>Create the secret: <code>kubectl create secret generic bookarr --from-literal=prowlarr-api-key=YOUR_KEY</code></li>
+<li>Apply the manifest with <code>kubectl apply -f bookarr.yaml</code>.</li>
+<li>Expose port 8789 with a Service or Ingress.</li>
+</ol>
+<p>Keep 1 replica: the database is SQLite. With <code>runAsUser</code> set, <code>PUID</code> and <code>PGID</code> are ignored.</p>
+<details>
+<summary>bookarr.yaml</summary>
+<div class="code" data-label="Kubernetes Deployment"><pre tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bookarr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: bookarr}
+  template:
+    metadata:
+      labels: {app: bookarr}
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: bookarr
+          image: ghcr.io/notnedm/bookarr:latest  # pin X.Y.Z
+          ports:
+            - containerPort: 8789
+          env:
+            - name: TZ
+              value: Etc/UTC
+            - name: BOOKARR__PROWLARR__URL
+              value: http://prowlarr:9696
+            - name: BOOKARR__PROWLARR__APIKEY
+              valueFrom:
+                secretKeyRef: {name: bookarr, key: prowlarr-api-key}
+          readinessProbe:
+            httpGet: {path: /api/v1/status, port: 8789}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: bookarr-config}
+        - name: data
+          persistentVolumeClaim: {claimName: media}</code></pre></div>
+</details>
+</section>
+
+<section id="binary">
+<h2>Binary</h2>
+<ol>
+<li>Download the archive for your system from <a href="https://github.com/notnedm/bookarr/releases/latest">Releases</a>: Linux and macOS (amd64, arm64) or Windows (amd64).</li>
+<li>Check it against <code>checksums.txt</code>.</li>
+<li>Unpack and run it.</li>
+</ol>
+<details>
+<summary>Linux amd64 commands</summary>
+<div class="code" data-label="binary commands"><pre tabindex="0"><code>tar -xzf bookarr_X.Y.Z_linux_amd64.tar.gz
+cd bookarr_X.Y.Z_linux_amd64
+BOOKARR__APP__CONFIGDIR=/var/lib/bookarr ./bookarr</code></pre></div>
+</details>
+<p>Without <code>BOOKARR__APP__CONFIGDIR</code> the database goes to <code>./config</code>. Kindle conversion needs <a href="https://calibre-ebook.com/download">calibre</a> on the same host.</p>
+<details>
+<summary>Build from source instead</summary>
+<div class="code" data-label="source build commands"><pre tabindex="0"><code>git clone https://github.com/notnedm/bookarr &amp;&amp; cd bookarr
+make build   # needs Go 1.24+ and Node.js 22.12+
+BOOKARR__APP__CONFIGDIR=./config ./bin/bookarr</code></pre></div>
+</details>
+</section>
+
+<section id="permissions">
+<h2>PUID, PGID and UMASK</h2>
+<p>Set <code>PUID</code> and <code>PGID</code> to the user that owns your media folders (<code>id -u</code>, <code>id -g</code>). <code>UMASK=002</code> keeps new files group-writable.</p>
+<p>Defaults are 1000, 1000 and 002. The entrypoint changes ownership of <code>/config</code> only, never your media.</p>
+</section>
+
+<section id="volumes">
+<h2>Volumes and hardlinks</h2>
+<p>Mount downloads and library under one <code>/data</code> volume in both Bookarr and the download client. Imports then hardlink: instant, no extra disk space, and torrents keep seeding.</p>
+<details>
+<summary>Recommended layout</summary>
+<div class="code" data-label="directory layout"><pre tabindex="0"><code>/data
+|-- torrents       # torrent client downloads
+|-- usenet         # SABnzbd or NZBGet downloads
+`-- media
+    |-- ebooks     # ebook root folder
+    `-- audiobooks # audiobook root folder</code></pre></div>
+</details>
+<p>Separate mounts such as <code>/downloads</code> and <code>/books</code> break hardlinks, and Bookarr copies instead. If the client reports different paths, set the <a href="settings.html#download-clients">remote path mapping</a>.</p>
+</section>
+
+<section id="reverse-proxy">
+<h2>Reverse proxy and URL base</h2>
+<ol>
+<li>For a sub path such as <code>/bookarr</code>, set <code>BOOKARR__SERVER__URLBASE=/bookarr</code>.</li>
+<li>Proxy that path to port 8789 without stripping it.</li>
+<li>Disable buffering for <code>/api/v1/events</code>, which carries live updates.</li>
+<li>Allow request bodies of 25 MB for NZB and CSV uploads.</li>
+<li>Set <strong>Settings → General → Application URL</strong> to the public address.</li>
+</ol>
+<details>
+<summary>nginx (URL base /bookarr)</summary>
+<div class="code" data-label="nginx configuration"><pre tabindex="0"><code>location /bookarr/ {
+    proxy_pass http://bookarr:8789;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    client_max_body_size 25m;
+}
+location /bookarr/api/v1/events {
+    proxy_pass http://bookarr:8789;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}</code></pre></div>
+</details>
+<p>Without a sub path, replace <code>/bookarr/</code> with <code>/</code> and drop the URL base.</p>
+</section>
+
+      <p class="next"><a href="configuration.html">Next: configure with environment variables</a></p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

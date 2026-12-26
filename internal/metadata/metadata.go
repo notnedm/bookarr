@@ -29,6 +29,13 @@ type Config struct {
 	GoogleBooksAPIKey string `json:"googleBooksApiKey"` // optional
 	HardcoverAPIKey   string `json:"hardcoverApiKey"`   // required for Hardcover
 	AudibleRegion     string `json:"audibleRegion"`     // "us","uk","ca","au","de","fr","it","es","in","jp"; default "us"
+
+	// Endpoint overrides (mirrors, tests, demos); empty means the public one.
+	OpenLibraryURL       string `json:"openLibraryUrl"`
+	OpenLibraryCoversURL string `json:"openLibraryCoversUrl"`
+	GoogleBooksURL       string `json:"googleBooksUrl"`
+	HardcoverURL         string `json:"hardcoverUrl"`
+	AudibleURL           string `json:"audibleUrl"` // replaces the regional API host
 }
 
 // Query is a metadata search.
@@ -59,10 +66,6 @@ type Service struct {
 	cooldown map[string]time.Time
 
 	now func() time.Time // overridden by tests
-
-	// Provider endpoints, overridden by tests. An empty audibleBase derives
-	// the host from Config.AudibleRegion.
-	olBase, gbBase, hcURL, audibleBase string
 }
 
 // New returns a Service. A nil client or logger selects the default one.
@@ -80,9 +83,6 @@ func New(cfg Config, hc *http.Client, logger *slog.Logger) *Service {
 		cfg:    cfg,
 		gen:    generation(cfg),
 		now:    time.Now,
-		olBase: "https://openlibrary.org",
-		gbBase: "https://www.googleapis.com/books/v1",
-		hcURL:  "https://api.hardcover.app/v1/graphql",
 	}
 }
 

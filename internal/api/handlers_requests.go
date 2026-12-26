@@ -13,6 +13,7 @@ import (
 	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/events"
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
@@ -47,6 +48,10 @@ func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
 	filter := store.RequestFilter{RequestedBy: requestScope(r), Limit: take, Offset: skip}
 	switch status := model.RequestStatus(r.URL.Query().Get("filter")); status {
 	case "", "all":
+	case "needs-action":
+		filter.NeedsAction = true
+	case "other": // everything "needs-action" does not list
+		filter.ExcludeNeedsAction = true
 	case model.RequestPending, model.RequestApproved, model.RequestAvailable, model.RequestDeclined, model.RequestFailed:
 		filter.Status = status
 	default:
@@ -230,6 +235,13 @@ func (s *Server) requestWork(ctx context.Context, user *store.User, work *model.
 				q = approved
 			}
 		}
+		if q.Status == model.RequestPending {
+			s.Notify.Send(ctx, notify.Event{
+				Type: notify.RequestPending, Title: "New " + string(mt) + " request: " + work.Title,
+				Message: user.Username + " requested the " + string(mt) + ".", BookID: bookID, MediaType: mt,
+				User: &notify.User{ID: user.ID}, Path: "/requests", Audience: notify.AudienceManagers,
+			})
+		}
 		created = append(created, q)
 	}
 	return created, nil
@@ -378,6 +390,10 @@ func (s *Server) announceRequest(ctx context.Context, q store.Request, outcome s
 		n.Body = q.Note
 	}
 	s.notify(ctx, q.RequestedBy, n)
+	s.Notify.Send(ctx, notify.Event{
+		Type: n.Type, Title: n.Title, Message: n.Body, BookID: q.BookID, MediaType: q.MediaType,
+		User: &notify.User{ID: q.RequestedBy}, Audience: notify.AudienceUser,
+	})
 	// The requester only: the DTO carries their email and the decline reason.
 	s.publish(events.Event{Type: "request.updated", UserID: q.RequestedBy, Data: dto})
 	return nil

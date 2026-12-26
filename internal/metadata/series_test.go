@@ -229,8 +229,8 @@ func TestPersistentCache(t *testing.T) {
 	first := newTestService(t, cfg, routes)
 	// A second service on the same endpoints stands for a restarted process.
 	restarted := func() *Service {
-		s := New(cfg, first.hc, first.logger)
-		s.olBase, s.now = first.olBase, func() time.Time { return clock }
+		s := New(first.cfg, first.hc, first.logger)
+		s.now = func() time.Time { return clock }
 		s.SetStore(st)
 		return s
 	}
@@ -263,6 +263,7 @@ func TestPersistentCache(t *testing.T) {
 	clock = start.Add(61 * time.Minute)
 	trending(s, 3) // promotion to memory must not extend the lifetime
 
+	cfg = first.cfg
 	cfg.GoogleBooksAPIKey = "changed"
 	s.SetConfig(cfg)
 	trending(s, 4)

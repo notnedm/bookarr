@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notifications · Bookarr docs</title>
+  <meta name="description" content="In-app, email, webhook and ntfy notifications.">
+  <meta name="theme-color" content="#101828">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="../index.html"><img src="../assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+<p>Set up</p>
+<ul><li><a href="index.html">Quick start</a></li><li><a href="install.html">Install</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+<p>Use</p>
+<ul><li><a href="settings.html">Settings</a></li><li><a href="requests-and-library.html">Requests and library</a></li><li><a href="reading.html">Reading</a></li><li><a href="notifications.html" aria-current="page">Notifications</a></li></ul>
+<p>Maintain</p>
+<ul><li><a href="upgrading.html">Upgrading</a></li></ul>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Notifications</h1>
+<p>Open <strong>Settings → Notifications</strong>, enable an agent, select <strong>Test</strong>, then save. In-app notifications work without any setup.</p>
+<figure>
+<a href="../assets/screenshots/settings-notifications.webp"><img class="shot" src="../assets/screenshots/settings-notifications.webp" width="1280" height="800" loading="lazy" alt="Email, Webhook and ntfy settings cards"></a>
+<figcaption>Settings → Notifications</figcaption>
+</figure>
+
+<section id="in-app">
+<h2>In-app</h2>
+<p>The bell in the top bar shows new notifications, with live pop-ups. You get one when your request is approved, declined or available, when a Kindle conversion finishes or fails, and when a watchlist book arrives.</p>
+<p>Notifications are kept for 90 days.</p>
+</section>
+
+<section id="events">
+<h2>Events</h2>
+<p>Each agent has its own checkboxes, all selected by default.</p>
+<div class="table">
+<table>
+<caption>Event types</caption>
+<thead><tr><th scope="col">Event</th><th scope="col">Sent when</th><th scope="col">Goes to</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>request.pending</code></th><td>A request waits for approval</td><td>Managers</td></tr>
+<tr><th scope="row"><code>request.approved</code></th><td>A request is approved</td><td>Requester</td></tr>
+<tr><th scope="row"><code>request.declined</code></th><td>A request is declined</td><td>Requester</td></tr>
+<tr><th scope="row"><code>media.available</code></th><td>A requested book is ready</td><td>Requester</td></tr>
+<tr><th scope="row"><code>watchlist.available</code></th><td>A watchlist book is ready</td><td>Shelf owner</td></tr>
+<tr><th scope="row"><code>download.failed</code></th><td>A download fails</td><td>Managers</td></tr>
+<tr><th scope="row"><code>import.blocked</code></th><td>An import needs review</td><td>Managers</td></tr>
+<tr><th scope="row"><code>conversion.completed</code></th><td>A Kindle copy is ready</td><td>Requester</td></tr>
+<tr><th scope="row"><code>conversion.failed</code></th><td>A conversion fails</td><td>Requester</td></tr>
+</tbody>
+</table>
+</div>
+<p>Links in messages need <strong>Settings → General → Application URL</strong>.</p>
+</section>
+
+<section id="email">
+<h2>Email</h2>
+<ol>
+<li>Enter the SMTP host, port and security: <code>starttls</code> (587), <code>tls</code> (465) or <code>none</code>.</li>
+<li>Enter the username, password and sender address.</li>
+<li>Choose recipients: the user concerned, managers, and extra addresses.</li>
+<li>Select <strong>Test</strong>. The mail goes to your account's address, else the first extra recipient.</li>
+</ol>
+<p>Managers are users with an email address who hold Manage requests (request events) or Manage library (download, import and conversion events).</p>
+</section>
+
+<section id="webhook">
+<h2>Webhook</h2>
+<p>Enter a URL; Bookarr sends a <code>POST</code> with a JSON body. An optional header value is sent as <code>Authorization</code>.</p>
+<details>
+<summary>Default payload</summary>
+<div class="code" data-label="webhook payload example"><pre tabindex="0"><code>{
+  "event": "media.available",
+  "title": "Dracula is ready to download",
+  "message": "The audiobook is now available.",
+  "url": "https://books.example.com/book/ol%3AOL85892W",
+  "book": {
+    "foreignId": "ol:OL85892W",
+    "title": "Dracula",
+    "authors": ["Bram Stoker"],
+    "coverUrl": "https://covers.openlibrary.org/b/id/12216503-L.jpg",
+    "mediaType": "audiobook"
+  },
+  "user": {"id": 2, "username": "alex", "email": "alex@example.com"},
+  "timestamp": "2026-01-15T18:30:00Z"
+}</code></pre></div>
+</details>
+<p>To send a different body, fill in <strong>Template</strong> with a <a href="https://pkg.go.dev/text/template">Go template</a>. Fields are <code>.Event</code>, <code>.Title</code>, <code>.Message</code>, <code>.URL</code>, <code>.Book</code>, <code>.User</code> and <code>.Timestamp</code>; <code>json</code> quotes and escapes a value.</p>
+<details>
+<summary>Template example (chat webhook)</summary>
+<div class="code" data-label="webhook template example"><pre tabindex="0"><code>{"content": {{json .Title}}, "book": {{if .Book}}{{json .Book.Title}}{{else}}null{{end}}}</code></pre></div>
+</details>
+<p>Some events have no book or user, so guard them with <code>if</code> or <code>with</code>. Invalid templates are rejected on save.</p>
+</section>
+
+<section id="ntfy">
+<h2>ntfy</h2>
+<ol>
+<li>Pick a topic of 1 to 64 letters, digits, <code>-</code> or <code>_</code>. On ntfy.sh anyone who knows it can read it.</li>
+<li>Enter the server (default <code>https://ntfy.sh</code>), topic and, if needed, an access token.</li>
+<li>Set the priority, 1 to 5 (default 3).</li>
+<li>Subscribe to the topic in the ntfy app, then select <strong>Test</strong>.</li>
+</ol>
+</section>
+
+<section id="delivery">
+<h2>Delivery</h2>
+<p>A failed send is retried once after 30 seconds and then logged. Each attempt times out after 15 seconds.</p>
+<p>Set these from the environment with <a href="configuration.html#notifications"><code>BOOKARR__NOTIFICATIONS__*</code></a>.</p>
+</section>
+
+      <p class="next"><a href="upgrading.html">Next: keep Bookarr up to date</a></p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

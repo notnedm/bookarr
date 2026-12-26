@@ -102,19 +102,11 @@ func (p *audibleProduct) candidate() *candidate {
 
 // audibleURL returns the catalog URL for the configured store.
 func (s *Service) audibleURL(cfg Config, suffix string, v url.Values) string {
-	base := s.audibleBase
-	if base == "" {
-		tld, ok := audibleTLDs[strings.ToLower(cfg.AudibleRegion)]
-		if !ok {
-			tld = "com"
-		}
-		base = "https://api.audible." + tld
-	}
 	if !v.Has("response_groups") {
 		v.Set("response_groups", audibleGroups)
 	}
 	v.Set("image_sizes", "500")
-	return base + "/1.0/catalog/products" + suffix + "?" + v.Encode()
+	return cfg.audibleBase() + "/1.0/catalog/products" + suffix + "?" + v.Encode()
 }
 
 func (s *Service) audibleSearch(ctx context.Context, cfg Config, q searchQuery) ([]*candidate, error) {

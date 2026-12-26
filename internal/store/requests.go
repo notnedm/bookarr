@@ -29,6 +29,10 @@ type RequestFilter struct {
 	BookID      int64
 	Limit       int // <= 0 = no limit
 	Offset      int
+	// NeedsAction selects pending and failed requests, pending first, oldest
+	// first; ExcludeNeedsAction selects all the others.
+	NeedsAction        bool
+	ExcludeNeedsAction bool
 }
 
 // RequestCounts is the number of requests per status.
@@ -92,8 +96,8 @@ func (s *Store) LatestRequests(ctx context.Context, bookIDs []int64) (map[int64]
 	return out, err
 }
 
-// ListRequests returns one page of requests, newest first, and the total match
-// count.
+// ListRequests returns one page of requests, newest first unless f.NeedsAction
+// is set, and the total match count.
 func (s *Store) ListRequests(ctx context.Context, f RequestFilter) ([]Request, int, error) {
 	conds := []string{"1"}
 	var args []any
@@ -109,6 +113,14 @@ func (s *Store) ListRequests(ctx context.Context, f RequestFilter) ([]Request, i
 		conds = append(conds, "book_id = ?")
 		args = append(args, f.BookID)
 	}
+	order := "created_at DESC, id DESC"
+	if f.NeedsAction {
+		conds = append(conds, "status IN ('pending','failed')")
+		order = "status = 'failed', created_at, id"
+	}
+	if f.ExcludeNeedsAction {
+		conds = append(conds, "status NOT IN ('pending','failed')")
+	}
 	where := strings.Join(conds, " AND ")
 	var total int
 	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE `+where, args...).Scan(&total); err != nil {
@@ -119,7 +131,7 @@ func (s *Store) ListRequests(ctx context.Context, f RequestFilter) ([]Request, i
 		limit = -1
 	}
 	rows, err := queryAll(ctx, s.DB, scanRequest,
-		`SELECT `+requestCols+` FROM requests WHERE `+where+` ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+		`SELECT `+requestCols+` FROM requests WHERE `+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`,
 		append(args, limit, f.Offset)...)
 	return rows, total, err
 }

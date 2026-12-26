@@ -6,6 +6,11 @@ variable "VERSION" {
   default = "dev"
 }
 
+# Git commit shown on the About page.
+variable "COMMIT" {
+  default = ""
+}
+
 # Overrides the calibre base image; unset uses the pin in the Dockerfile.
 variable "CALIBRE_BASE" {
   default = null
@@ -28,6 +33,7 @@ target "common" {
   dockerfile = "Dockerfile"
   args = {
     VERSION      = VERSION
+    COMMIT       = COMMIT
     CALIBRE_BASE = CALIBRE_BASE
   }
 }

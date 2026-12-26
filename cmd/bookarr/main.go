@@ -27,14 +27,18 @@ import (
 	"github.com/notnedm/bookarr/internal/jobs"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/metadata"
+	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/plex"
 	"github.com/notnedm/bookarr/internal/provision"
 	"github.com/notnedm/bookarr/internal/prowlarrsync"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
-// version is set with -ldflags "-X main.version=...".
-var version = "dev"
+// version and commit are set with -ldflags "-X main.version=... -X main.commit=...".
+var (
+	version = "dev"
+	commit  = ""
+)
 
 const shutdownTimeout = 10 * time.Second
 
@@ -46,6 +50,7 @@ func main() {
 }
 
 func run() error {
+	startedAt := time.Now().UTC()
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -92,6 +97,7 @@ func run() error {
 		Dir:        filepath.Join(cfg.DataDir, "cache", "images"),
 		MaxBytes:   int64(cfg.Cache.ImageMaxMB) << 20,
 		ExtraHosts: cfg.Cache.ImageHosts,
+		Origins:    meta.EndpointOverrides,
 	}, logger)
 	hub := events.New()
 	plexSettings, err := st.Plex(ctx)
@@ -105,6 +111,11 @@ func run() error {
 	lib.ConversionConcurrency = cfg.Conversion.Concurrency
 	acq := acquisition.New(st, lib, hc, logger)
 	acq.Events = hub
+	notifier := notify.New(st, hc, logger)
+	lib.Sender, acq.Sender = notifier, notifier
+	notifier.Start()
+	// Stopped once everything that sends has, before the database closes.
+	defer notifier.Stop(5 * time.Second)
 
 	prowlarr := prowlarrsync.New(st, hc, logger)
 
@@ -116,7 +127,8 @@ func run() error {
 	apiServer := api.New(api.Deps{
 		Store: st, Config: cfg, Logger: logger, HTTPClient: hc, Jobs: scheduler,
 		Metadata: meta, Plex: plexClient, Library: lib, Acquisition: acq, Prowlarr: prowlarr,
-		Events: hub, Images: images, Version: version,
+		Events: hub, Images: images, Notify: notifier, Version: version,
+		Commit: commit[:min(len(commit), 7)], StartedAt: startedAt,
 	})
 	server := &http.Server{
 		Addr:    listenAddr(cfg),
@@ -130,6 +142,7 @@ func run() error {
 	server.RegisterOnShutdown(apiServer.CloseStreams)
 	// After Handler(), which sets lib.Events and lib.Notify.
 	lib.StartConversions(ctx)
+	lib.RefreshUnmapped() // the Activity badge needs a count before the first scan
 
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {

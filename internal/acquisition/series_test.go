@@ -269,3 +269,55 @@ func TestPackWithOneWantedBookIsSplit(t *testing.T) {
 		t.Errorf("download %s %q, files %+v", d.Status, d.Error, files)
 	}
 }
+
+func TestSearchSeriesSkipsExcludedBooks(t *testing.T) {
+	h := newHungerGames(t)
+	h.transmission(store.DownloadClient{})
+	const (
+		trilogy = "Suzanne Collins - The Hunger Games Trilogy EPUB"
+		single  = "Suzanne Collins - Catching Fire EPUB"
+	)
+	h.indexer(trilogy, single)
+	h.must(h.st.SetSeriesExclusions(h.ctx, h.series.ID, []string{"ol:hgCatching Fire"}, true))
+
+	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook)
+	h.must(err)
+	for _, r := range got {
+		var positions []string
+		for _, b := range r.Books {
+			positions = append(positions, b.Position)
+		}
+		// The pack is still accepted, for the other two books only.
+		var want []string
+		if r.Title == trilogy {
+			want = []string{"1", "3"}
+		}
+		if r.Accepted != (r.Title == trilogy) || !slices.Equal(positions, want) {
+			t.Errorf("%s: accepted = %v, books = %v %v", r.Title, r.Accepted, positions, r.Rejections)
+		}
+	}
+}
+
+func TestSearchMissingKeepsRequestedExcludedBook(t *testing.T) {
+	f := newFixture(t)
+	h := &hungerGames{fixture: f}
+	h.transmission(store.DownloadClient{})
+	h.indexer("Andy Weir - Project Hail Mary EPUB")
+	series := store.Series{ForeignID: "name:hail mary|weir", Name: "Hail Mary", AuthorName: "Andy Weir"}
+	h.must(h.st.LinkBookSeries(h.ctx, f.media.BookID, &series, "1"))
+	h.must(h.st.SetSeriesExclusions(h.ctx, series.ID, []string{"ol:1"}, true))
+
+	h.must(h.s.SearchMissing(h.ctx))
+	if got := h.status(); got != store.MediaMissing {
+		t.Fatalf("excluded book searched: %s", got)
+	}
+	user := store.User{PlexID: 1}
+	h.must(h.st.CreateUser(h.ctx, &user))
+	h.must(h.st.CreateRequest(h.ctx, &store.Request{
+		BookID: f.media.BookID, MediaType: model.MediaEbook, Status: model.RequestApproved, RequestedBy: user.ID,
+	}))
+	h.must(h.s.SearchMissing(h.ctx))
+	if got := h.status(); got != store.MediaDownloading {
+		t.Errorf("requested book = %s", got)
+	}
+}

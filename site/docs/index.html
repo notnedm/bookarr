@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quick start · Bookarr docs</title>
+  <meta name="description" content="Install Bookarr with Docker Compose in 5 steps.">
+  <meta name="theme-color" content="#101828">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="../index.html"><img src="../assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="index.html">Docs</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+<p>Set up</p>
+<ul><li><a href="index.html" aria-current="page">Quick start</a></li><li><a href="install.html">Install</a></li><li><a href="configuration.html">Configuration</a></li></ul>
+<p>Use</p>
+<ul><li><a href="settings.html">Settings</a></li><li><a href="requests-and-library.html">Requests and library</a></li><li><a href="reading.html">Reading</a></li><li><a href="notifications.html">Notifications</a></li></ul>
+<p>Maintain</p>
+<ul><li><a href="upgrading.html">Upgrading</a></li></ul>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Quick start</h1>
+<p>Run these 5 steps to get a working install in about 10 minutes. You need Docker with Compose; the stack includes Bookarr, Prowlarr and Transmission.</p>
+
+<ol class="steps">
+<li><h2>Get the files</h2>
+<div class="code" data-label="download commands"><pre tabindex="0"><code>mkdir bookarr &amp;&amp; cd bookarr
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/notnedm/bookarr/main/docker-compose.example.yml
+mkdir -p data/stack/torrents data/stack/media/ebooks data/stack/media/audiobooks
+printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" &gt; .env</code></pre></div>
+</li>
+<li><h2>Start the stack</h2>
+<div class="code" data-label="start command"><pre tabindex="0"><code>docker compose up -d</code></pre></div>
+</li>
+<li><h2>Create the admin account</h2>
+<p>Open <code>http://localhost:8789</code> and enter a username and a password of 8 characters or more. Do this before anyone else can reach the port.</p>
+</li>
+<li><h2>Add indexers in Prowlarr</h2>
+<p>Open <code>http://localhost:9696</code>, add at least one indexer with book categories, then copy the API key from <strong>Settings → General</strong>.</p>
+</li>
+<li><h2>Connect Prowlarr to Bookarr</h2>
+<p>In Bookarr open <strong>Settings → Prowlarr</strong>, enter <code>http://prowlarr:9696</code> and the API key, and save. Book indexers sync immediately.</p>
+</li>
+</ol>
+
+<p>Root folders and Transmission are already set up by the Compose file. To use Plex or SSO sign-in instead of local accounts, set <a href="configuration.html#auth">the auth variables</a> before step 3.</p>
+
+      <p class="next"><a href="requests-and-library.html">Next: request your first book</a></p>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

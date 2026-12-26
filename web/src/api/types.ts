@@ -149,6 +149,11 @@ export interface SeriesStats {
   missing: number
 }
 
+export interface SeriesBookDTO extends BookDTO {
+  /** Left out of series searches, requests and progress. */
+  excluded?: boolean
+}
+
 export interface SeriesDTO {
   id?: number
   foreignId: string
@@ -156,7 +161,8 @@ export interface SeriesDTO {
   description?: string
   authors: AuthorRef[] | null
   coverUrl?: string
-  books: BookDTO[]
+  books: SeriesBookDTO[]
+  /** Excluded books are not counted. */
   stats: Partial<Record<MediaType, SeriesStats>>
 }
 
@@ -318,20 +324,12 @@ export interface Page<T> {
 
 export interface StatusResponse {
   version: string
+  commit: string
   initialized: boolean
   appTitle: string
   plexConfigured: boolean
   languages?: string[]
   auth: AuthStatus
-}
-
-export interface RequestCounts {
-  pending: number
-  approved: number
-  available: number
-  declined: number
-  failed: number
-  total: number
 }
 
 // --- Admin --------------------------------------------------------------
@@ -349,7 +347,7 @@ export interface GeneralSettings extends EnvManaged {
   defaultPermissions: number
   newPlexUserAccess: boolean
   hideAvailable: boolean
-  /** Read only: present on GET. */
+  /** Read only: masked, for admins; the key itself is at settings/general/api-key. */
   apiKey?: string
   /** Read only: the API key is fixed by BOOKARR__AUTH__APIKEY. */
   apiKeyEnvManaged?: boolean
@@ -450,10 +448,12 @@ export interface Indexer {
   prowlarrId?: number
 }
 
+export const isUsenetKind = (kind: DownloadClient['kind']) => kind === 'sabnzbd' || kind === 'nzbget'
+
 export interface DownloadClient {
   id: number
   name: string
-  kind: 'transmission' | 'qbittorrent' | 'sabnzbd'
+  kind: 'transmission' | 'qbittorrent' | 'sabnzbd' | 'nzbget'
   host: string
   port: number
   useTls: boolean
@@ -462,7 +462,7 @@ export interface DownloadClient {
   password: string
   /** SABnzbd only; masked like password. */
   apiKey: string
-  /** Torrent label, or SABnzbd category. */
+  /** Torrent label, or usenet category. */
   label: string
   downloadDir: string
   remotePath: string
@@ -555,12 +555,12 @@ export interface ShelfItemDTO extends ShelfEntry {
   book: BookDTO
 }
 
-export interface WrappedCount {
+export interface UnboundCount {
   name: string
   count: number
 }
 
-export interface WrappedDTO {
+export interface UnboundDTO {
   year: number
   user: UserDTO
   booksFinished: number
@@ -572,9 +572,9 @@ export interface WrappedDTO {
   requests: number
   downloads: number
   averageRating?: number
-  topAuthors: WrappedCount[] | null
-  topGenres: WrappedCount[] | null
-  topSeries: WrappedCount[] | null
+  topAuthors: UnboundCount[] | null
+  topGenres: UnboundCount[] | null
+  topSeries: UnboundCount[] | null
   /** Books finished per month, January first. */
   monthly: number[]
   firstBook?: ShelfItemDTO
@@ -586,15 +586,15 @@ export interface WrappedDTO {
   readerPercentile?: number
 }
 
-export interface ServerWrappedDTO {
+export interface ServerUnboundDTO {
   year: number
   activeReaders: number
   booksFinished: number
   booksAddedToLibrary: number
   requests: number
   downloads: number
-  mostRequested: WrappedCount[] | null
-  mostDownloaded: WrappedCount[] | null
-  topGenres: WrappedCount[] | null
+  mostRequested: UnboundCount[] | null
+  mostDownloaded: UnboundCount[] | null
+  topGenres: UnboundCount[] | null
   monthly: number[]
 }

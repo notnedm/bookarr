@@ -267,7 +267,7 @@ func TestSettingsEscalation(t *testing.T) {
 	if body := f.call(manager, "GET", "settings/general", "", http.StatusOK).Body.String(); strings.Contains(body, "apiKey") {
 		t.Errorf("non-admin sees the API key: %s", body)
 	}
-	if body := f.call(admin, "GET", "settings/general", "", http.StatusOK).Body.String(); !strings.Contains(body, `"apiKey":"k3y"`) {
+	if body := f.call(admin, "GET", "settings/general", "", http.StatusOK).Body.String(); !strings.Contains(body, `"apiKey":"********"`) {
 		t.Errorf("admin does not see the API key: %s", body)
 	}
 	f.call(manager, "POST", "settings/general/regenerate-api-key", "", http.StatusForbidden)

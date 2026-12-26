@@ -218,10 +218,12 @@ func parseClient(vars variables, id string) (c store.DownloadClient, err error) 
 		name, port = "qBittorrent", 8080
 	case "sabnzbd":
 		name, port = "SABnzbd", 8080
+	case "nzbget":
+		name, port = "NZBGet", 6789
 	case "":
 		return c, fmt.Errorf("%sKIND: required when other %s* variables are set", block, block)
 	default:
-		return c, fmt.Errorf("%sKIND: must be transmission, qbittorrent or sabnzbd, not %q", block, c.Kind)
+		return c, fmt.Errorf("%sKIND: must be transmission, qbittorrent, sabnzbd or nzbget, not %q", block, c.Kind)
 	}
 	c.Name = vars.take(block+"NAME", name)
 	c.Host = vars.take(block+"HOST", "")

@@ -124,7 +124,7 @@ func (s *Service) gbSearch(ctx context.Context, cfg Config, q searchQuery) ([]*c
 	var res struct {
 		Items []gbVolume `json:"items"`
 	}
-	if err := s.fetch(ctx, q.request(s.gbBase+"/volumes?"+gbKey(v, cfg)), &res); err != nil {
+	if err := s.fetch(ctx, q.request(cfg.gbBase()+"/volumes?"+gbKey(v, cfg)), &res); err != nil {
 		return nil, err
 	}
 	out := make([]*candidate, 0, len(res.Items))
@@ -140,7 +140,7 @@ func (s *Service) gbVolume(ctx context.Context, cfg Config, id string) (*candida
 	if !gbVolumeID.MatchString(id) {
 		return nil, ErrNotFound
 	}
-	u := s.gbBase + "/volumes/" + id
+	u := cfg.gbBase() + "/volumes/" + id
 	if q := gbKey(url.Values{}, cfg); q != "" {
 		u += "?" + q
 	}

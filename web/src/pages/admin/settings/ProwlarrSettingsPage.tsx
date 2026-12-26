@@ -2,7 +2,7 @@ import { ArrowPathIcon, LinkIcon } from '@heroicons/react/24/outline'
 import { Link } from 'react-router'
 import { api } from '../../../api/client'
 import { useDownloadClients, useProwlarrIndexers } from '../../../api/hooks'
-import type { ProwlarrIndexer, ProwlarrSettings, ProwlarrSyncResult } from '../../../api/types'
+import { isUsenetKind, type ProwlarrIndexer, type ProwlarrSettings, type ProwlarrSyncResult } from '../../../api/types'
 import { CATEGORY_NAMES, categoryColor } from '../../../components/admin/categories'
 import { EnvHint } from '../../../components/admin/EnvHint'
 import { Loadable } from '../../../components/admin/Loadable'
@@ -24,7 +24,7 @@ export function ProwlarrSettingsPage() {
   const settings = useSettings<ProwlarrSettings>('settings/prowlarr', 'Saved — syncing indexers…')
   const { set, isEnvManaged, envVar, saved } = settings
   const clients = useDownloadClients().data
-  const noUsenetClient = clients !== undefined && !clients.some((client) => client.kind === 'sabnzbd' && client.enabled)
+  const noUsenetClient = clients !== undefined && !clients.some((client) => isUsenetKind(client.kind) && client.enabled)
   const { busy, run } = useAction()
   const toast = useToast()
 
@@ -86,12 +86,12 @@ export function ProwlarrSettingsPage() {
               <TagInput id="prowlarrTags" placeholder="Add a tag" disabled={isEnvManaged('tags')} value={value.tags ?? []} onChange={(tags) => set({ tags })} />
               <EnvHint vars={[envVar('tags')]} />
             </SettingsRow>
-            <SettingsRow label="Include usenet" description="Sync usenet indexers too (needs a SABnzbd client)">
+            <SettingsRow label="Include usenet" description="Sync usenet indexers too (needs a usenet client)">
               <div className="flex flex-wrap items-center gap-3">
                 <Toggle label="Include usenet" disabled={isEnvManaged('includeUsenet')} checked={value.includeUsenet} onChange={(includeUsenet) => set({ includeUsenet })} />
                 {value.includeUsenet && noUsenetClient && (
                   <Link to="/settings/download-clients">
-                    <Badge color="yellow">No enabled SABnzbd client</Badge>
+                    <Badge color="yellow">No enabled usenet client</Badge>
                   </Link>
                 )}
               </div>

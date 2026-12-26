@@ -12,7 +12,7 @@ func validMethod(m string) bool { return m == MethodPlex || m == MethodLocal || 
 // parseAuth consumes the BOOKARR__AUTH__METHOD(S) and BOOKARR__OIDC__* variables.
 func parseAuth(vars variables) (AuthConfig, OIDCConfig, error) {
 	const block = prefix + "OIDC__"
-	a := AuthConfig{Method: strings.ToLower(vars.take(prefix+"AUTH__METHOD", MethodPlex))}
+	a := AuthConfig{Method: strings.ToLower(vars.take(prefix+"AUTH__METHOD", MethodLocal))}
 	o := OIDCConfig{
 		Issuer:       vars.take(block+"ISSUER", ""),
 		ClientID:     vars.take(block+"CLIENTID", ""),

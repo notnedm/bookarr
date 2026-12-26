@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -45,6 +47,7 @@ type fetched struct {
 	magnet      string
 	host        string // that served the body
 	contentType string
+	name        string // file name from Content-Disposition or the path
 }
 
 // fetch downloads at most maxBytes from an http(s) URL, following up to
@@ -107,8 +110,24 @@ func fetch(ctx context.Context, hc *http.Client, rawURL, what string, maxBytes i
 		if len(body) > maxBytes {
 			return fail("response exceeds %d MiB", maxBytes>>20)
 		}
-		return fetched{body: body, host: current.Host, contentType: resp.Header.Get("Content-Type")}, nil
+		return fetched{
+			body: body, host: current.Host, contentType: resp.Header.Get("Content-Type"),
+			name: fileName(resp.Header.Get("Content-Disposition"), current.Path),
+		}, nil
 	}
+}
+
+// fileName is the name a download was served as: the Content-Disposition file
+// name, else a path ending in .nzb or .torrent, else "".
+func fileName(disposition, urlPath string) string {
+	if _, params, err := mime.ParseMediaType(disposition); err == nil && params["filename"] != "" {
+		return path.Base(params["filename"])
+	}
+	switch strings.ToLower(path.Ext(urlPath)) {
+	case ".nzb", ".torrent":
+		return path.Base(urlPath)
+	}
+	return ""
 }
 
 // withoutURL strips the request URL, which may carry an API key, from a
@@ -140,36 +159,72 @@ var errBencode = errors.New("downloadclient: invalid torrent: malformed bencode"
 
 // InfoHash returns the lowercase hex SHA-1 of the torrent's info dictionary.
 func InfoHash(torrent []byte) (string, error) {
-	if len(torrent) == 0 || torrent[0] != 'd' {
-		return "", errBencode
-	}
-	var info []byte
-	i := 1
-	for i < len(torrent) && torrent[i] != 'e' {
-		key, valueStart, err := bencodeString(torrent, i)
-		if err != nil {
-			return "", err
-		}
-		end, err := bencodeSkip(torrent, valueStart, 1)
-		if err != nil {
-			return "", err
-		}
-		if string(key) == "info" {
-			if torrent[valueStart] != 'd' {
-				return "", errBencode
-			}
-			info = torrent[valueStart:end]
-		}
-		i = end
-	}
-	if i >= len(torrent) {
-		return "", errBencode
-	}
-	if info == nil {
-		return "", errors.New("downloadclient: invalid torrent: no info dictionary")
+	info, err := infoDict(torrent)
+	if err != nil {
+		return "", err
 	}
 	sum := sha1.Sum(info)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// TorrentName returns the name in the torrent's info dictionary, "" when it has
+// none.
+func TorrentName(torrent []byte) (string, error) {
+	info, err := infoDict(torrent)
+	if err != nil {
+		return "", err
+	}
+	name, err := dictValue(info, "name.utf-8")
+	if err == nil && name == nil {
+		name, err = dictValue(info, "name")
+	}
+	if err != nil || name == nil {
+		return "", err
+	}
+	s, _, err := bencodeString(name, 0)
+	return strings.ToValidUTF8(string(s), "?"), err
+}
+
+// infoDict returns the torrent's info dictionary (without copying).
+func infoDict(torrent []byte) ([]byte, error) {
+	info, err := dictValue(torrent, "info")
+	switch {
+	case err != nil:
+		return nil, err
+	case info == nil:
+		return nil, errors.New("downloadclient: invalid torrent: no info dictionary")
+	case info[0] != 'd':
+		return nil, errBencode
+	}
+	return info, nil
+}
+
+// dictValue returns the encoded value of key in the dictionary that starts b,
+// nil when it is absent. The whole dictionary must be well formed.
+func dictValue(b []byte, key string) ([]byte, error) {
+	if len(b) == 0 || b[0] != 'd' {
+		return nil, errBencode
+	}
+	var value []byte
+	i := 1
+	for i < len(b) && b[i] != 'e' {
+		k, start, err := bencodeString(b, i)
+		if err != nil {
+			return nil, err
+		}
+		end, err := bencodeSkip(b, start, 1)
+		if err != nil {
+			return nil, err
+		}
+		if string(k) == key {
+			value = b[start:end]
+		}
+		i = end
+	}
+	if i >= len(b) {
+		return nil, errBencode
+	}
+	return value, nil
 }
 
 // bencodeString reads the string starting at b[i], returning it (without

@@ -227,3 +227,36 @@ func TestEvictKeepsLibraryCovers(t *testing.T) {
 		t.Fatalf("%d of 2 evicted images were refetched", n)
 	}
 }
+
+// Images of an administrator's metadata endpoint override are served although
+// they are plain http on a private address; nothing else on that address is.
+func TestOverrideOrigin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		io.WriteString(w, png)
+	}))
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	conn, err := db.Open(filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	c := New(store.New(conn), nil, Options{
+		Dir:     filepath.Join(dir, "images"),
+		Origins: func() []string { return []string{srv.URL + "/ol"} },
+	}, slog.New(slog.DiscardHandler))
+	t.Cleanup(c.evictions.Wait)
+
+	status := func(raw string) int {
+		rec := httptest.NewRecorder()
+		c.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/img?u="+url.QueryEscape(raw), nil))
+		return rec.Code
+	}
+	if got := status(srv.URL + "/b/id/1-L.jpg"); got != http.StatusOK {
+		t.Errorf("override origin: status %d", got)
+	}
+	if got := status("http://127.0.0.1:1/b/id/1-L.jpg"); got != http.StatusBadRequest {
+		t.Errorf("other port: status %d", got)
+	}
+}

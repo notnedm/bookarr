@@ -218,6 +218,25 @@ type BookDTO struct {
 	Media   map[MediaType]*MediaInfoDTO `json:"media"`           // always has both "ebook" and "audiobook"
 	Shelf   *ShelfEntry                 `json:"shelf,omitempty"` // the signed-in user's shelf state
 	AddedAt *time.Time                  `json:"addedAt,omitempty"`
+	// Excluded marks a book left out of its series; set in series responses only.
+	Excluded bool `json:"excluded,omitempty"`
+}
+
+// PreviewDTO answers POST /files/{id}/preview.
+type PreviewDTO struct {
+	Token string         `json:"token"`
+	Kind  string         `json:"kind"` // "epub" | "pdf"
+	Title string         `json:"title"`
+	Spine []PreviewEntry `json:"spine,omitempty"` // EPUB chapters in reading order
+	TOC   []PreviewEntry `json:"toc,omitempty"`
+}
+
+// PreviewEntry is a place in an EPUB. Href is URL-escaped, relative to
+// preview/{token}/res/, and may carry a fragment.
+type PreviewEntry struct {
+	Href  string `json:"href"`
+	Title string `json:"title"`
+	Level int    `json:"level,omitempty"` // TOC nesting, 0 = top
 }
 
 // UserDTO is a user as returned by the API.
@@ -388,8 +407,8 @@ type ShelfItemDTO struct {
 	Book BookDTO `json:"book"` // library state when in the library, else the snapshot
 }
 
-// WrappedDTO is one user's "Bookarr Wrapped" for a year.
-type WrappedDTO struct {
+// UnboundDTO is one user's Bookarr Unbound for a year.
+type UnboundDTO struct {
 	Year             int            `json:"year"`
 	User             UserDTO        `json:"user"`
 	BooksFinished    int            `json:"booksFinished"`
@@ -401,9 +420,9 @@ type WrappedDTO struct {
 	Requests         int            `json:"requests"`
 	Downloads        int            `json:"downloads"`
 	AverageRating    float64        `json:"averageRating,omitempty"`
-	TopAuthors       []WrappedCount `json:"topAuthors"` // max 5
-	TopGenres        []WrappedCount `json:"topGenres"`  // max 5
-	TopSeries        []WrappedCount `json:"topSeries"`  // max 3
+	TopAuthors       []UnboundCount `json:"topAuthors"` // max 5
+	TopGenres        []UnboundCount `json:"topGenres"`  // max 5
+	TopSeries        []UnboundCount `json:"topSeries"`  // max 3
 	Monthly          [12]int        `json:"monthly"`    // books finished per month
 	FirstBook        *ShelfItemDTO  `json:"firstBook,omitempty"`
 	LastBook         *ShelfItemDTO  `json:"lastBook,omitempty"`
@@ -414,23 +433,23 @@ type WrappedDTO struct {
 	ReaderPercentile int            `json:"readerPercentile,omitempty"` // share of server users who finished fewer books (0..100), only when ≥ 3 users have data
 }
 
-// WrappedCount is a ranked name with a count.
-type WrappedCount struct {
+// UnboundCount is a ranked name with a count.
+type UnboundCount struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`
 }
 
-// ServerWrappedDTO is the server-wide year summary (managers).
-type ServerWrappedDTO struct {
+// ServerUnboundDTO is the server-wide year summary (managers).
+type ServerUnboundDTO struct {
 	Year           int            `json:"year"`
 	ActiveReaders  int            `json:"activeReaders"`
 	BooksFinished  int            `json:"booksFinished"`
 	BooksAdded     int            `json:"booksAddedToLibrary"`
 	Requests       int            `json:"requests"`
 	Downloads      int            `json:"downloads"`
-	MostRequested  []WrappedCount `json:"mostRequested"`  // titles, max 5
-	MostDownloaded []WrappedCount `json:"mostDownloaded"` // titles, max 5
-	TopGenres      []WrappedCount `json:"topGenres"`
+	MostRequested  []UnboundCount `json:"mostRequested"`  // titles, max 5
+	MostDownloaded []UnboundCount `json:"mostDownloaded"` // titles, max 5
+	TopGenres      []UnboundCount `json:"topGenres"`
 	Monthly        [12]int        `json:"monthly"` // books finished per month, all users
 }
 

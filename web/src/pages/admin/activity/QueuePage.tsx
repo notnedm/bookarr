@@ -1,9 +1,9 @@
-import { ArrowDownTrayIcon, ExclamationCircleIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, ExclamationCircleIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../../../api/client'
 import { useQueue } from '../../../api/hooks'
-import type { DownloadDTO } from '../../../api/types'
+import type { BookDTO, DownloadDTO, SeriesDTO } from '../../../api/types'
 import { Loadable } from '../../../components/admin/Loadable'
 import { useAction } from '../../../components/admin/useAction'
 import { CoverImage } from '../../../components/book/CoverImage'
@@ -14,6 +14,19 @@ import { EmptyState, ProgressBar } from '../../../components/ui/feedback'
 import { Checkbox } from '../../../components/ui/form'
 import { formatBytes, formatDuration } from '../../../components/ui/format'
 import { ConfirmDialog } from '../../../components/ui/Modal'
+
+/**
+ * The automatic searches that replace a download: the series search for a pack,
+ * else one per book it covers.
+ */
+async function searchPaths({ bookId, books, mediaType }: DownloadDTO): Promise<string[]> {
+  if (books) {
+    const { seriesForeignId } = await api.get<BookDTO>(`library/${bookId}`)
+    const series = seriesForeignId ? await api.get<SeriesDTO>(`series/${encodeURIComponent(seriesForeignId)}`) : undefined
+    if (series?.id) return [`library/series/${series.id}/media/${mediaType}/search`]
+  }
+  return (books ?? [{ bookId }]).map((book) => `library/${book.bookId}/media/${mediaType}/search`)
+}
 
 export function QueuePage() {
   const { data, error } = useQueue()
@@ -26,6 +39,20 @@ export function QueuePage() {
     setRemoveFromClient(true)
     setBlocklist(false)
     setRemoving(download)
+  }
+
+  // The release of a failed download is already blocklisted, so the search picks another.
+  function retry(download: DownloadDTO) {
+    void run(
+      `retry-${download.id}`,
+      async () => {
+        // Looked up first: a failure here must leave the row to retry from.
+        const paths = await searchPaths(download)
+        await api.del(`queue/${download.id}`)
+        await Promise.all(paths.map((path) => api.post(path)))
+      },
+      `Searching again for "${download.bookTitle}"`,
+    )
   }
 
   async function remove() {
@@ -85,6 +112,12 @@ export function QueuePage() {
                       </Link>
                     )}
                   </div>
+                  {download.status === 'failed' && (
+                    <Button size="sm" className="self-start" loading={busy === `retry-${download.id}`} disabled={!!busy} onClick={() => retry(download)}>
+                      <ArrowPathIcon />
+                      Retry
+                    </Button>
+                  )}
                   <Button variant="ghost" size="sm" className="self-start" aria-label={`Remove ${download.title}`} onClick={() => ask(download)}>
                     <TrashIcon />
                   </Button>
@@ -96,7 +129,7 @@ export function QueuePage() {
             open={!!removing}
             title="Remove from queue"
             confirmLabel="Remove"
-            loading={!!busy}
+            loading={busy === 'remove'}
             onClose={() => setRemoving(undefined)}
             onConfirm={() => void remove()}
             message={
