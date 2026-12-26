@@ -1,0 +1,115 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/notnedm/bookarr/internal/model"
+)
+
+// Download is a row of downloads.
+type Download struct {
+	ID               int64
+	MediaID          int64 // 0 = media deleted
+	DownloadClientID int64 // 0 = client deleted
+	ClientItemID     string
+	ReleaseTitle     string
+	Indexer          string
+	GUID             string
+	Protocol         string // "" is stored as torrent
+	Size             int64
+	Status           model.DownloadStatus // "" is stored as queued
+	Progress         float64              // 0..1
+	ETASeconds       int64
+	Error            string
+	AddedAt          time.Time
+	UpdatedAt        time.Time
+	ImportedAt       *time.Time
+}
+
+const downloadCols = `id, COALESCE(media_id,0), COALESCE(download_client_id,0), client_item_id, release_title, indexer, guid,
+	protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at`
+
+// activeDownload matches downloads that are still being worked on.
+const activeDownload = `status NOT IN ('imported','failed')`
+
+func scanDownload(r scanner, d *Download) error {
+	return r.Scan(&d.ID, &d.MediaID, &d.DownloadClientID, &d.ClientItemID, &d.ReleaseTitle, &d.Indexer, &d.GUID,
+		&d.Protocol, &d.Size, &d.Status, &d.Progress, &d.ETASeconds, &d.Error,
+		timeCol{&d.AddedAt}, timeCol{&d.UpdatedAt}, nullTimeCol{&d.ImportedAt})
+}
+
+// CreateDownload inserts d and sets its ID and timestamps.
+func (s *Store) CreateDownload(ctx context.Context, d *Download) error {
+	if d.Protocol == "" {
+		d.Protocol = "torrent"
+	}
+	if d.Status == "" {
+		d.Status = model.DownloadQueued
+	}
+	stamp(&d.AddedAt)
+	d.UpdatedAt = d.AddedAt
+	id, err := insert(ctx, s.DB, `INSERT INTO downloads(media_id, download_client_id, client_item_id, release_title, indexer,
+			guid, protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		nullID(d.MediaID), nullID(d.DownloadClientID), d.ClientItemID, d.ReleaseTitle, d.Indexer, d.GUID, d.Protocol,
+		d.Size, d.Status, d.Progress, d.ETASeconds, d.Error, formatTime(d.AddedAt), formatTime(d.UpdatedAt),
+		formatTimePtr(d.ImportedAt))
+	d.ID = id
+	return err
+}
+
+// GetDownload returns the download with id.
+func (s *Store) GetDownload(ctx context.Context, id int64) (*Download, error) {
+	return queryOne(ctx, s.DB, scanDownload, `SELECT `+downloadCols+` FROM downloads WHERE id = ?`, id)
+}
+
+// ListDownloads returns downloads in any of the given states (all when none
+// are given), oldest first.
+func (s *Store) ListDownloads(ctx context.Context, statuses ...model.DownloadStatus) ([]Download, error) {
+	list, err := jsonList(statuses)
+	if err != nil {
+		return nil, err
+	}
+	return queryAll(ctx, s.DB, scanDownload, `SELECT `+downloadCols+` FROM downloads
+		WHERE ?1 = '[]' OR status IN (SELECT value FROM json_each(?1)) ORDER BY id`, list)
+}
+
+// ActiveDownloads returns downloads that are neither imported nor failed,
+// oldest first.
+func (s *Store) ActiveDownloads(ctx context.Context) ([]Download, error) {
+	return queryAll(ctx, s.DB, scanDownload, `SELECT `+downloadCols+` FROM downloads WHERE `+activeDownload+` ORDER BY id`)
+}
+
+// ActiveDownloadsByMediaIDs returns the newest active download of each of the
+// given media, keyed by media id.
+func (s *Store) ActiveDownloadsByMediaIDs(ctx context.Context, mediaIDs []int64) (map[int64]Download, error) {
+	out := make(map[int64]Download, len(mediaIDs))
+	if len(mediaIDs) == 0 {
+		return out, nil
+	}
+	list, err := idList(mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := queryAll(ctx, s.DB, scanDownload, `SELECT `+downloadCols+` FROM downloads
+		WHERE media_id IN (SELECT value FROM json_each(?)) AND `+activeDownload+` ORDER BY id`, list)
+	for _, d := range rows {
+		out[d.MediaID] = d
+	}
+	return out, err
+}
+
+// UpdateDownload writes every mutable column of d.
+func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
+	d.UpdatedAt = now()
+	return exec1(ctx, s.DB, `UPDATE downloads SET media_id=?, download_client_id=?, client_item_id=?, size=?, status=?,
+			progress=?, eta_seconds=?, error=?, updated_at=?, imported_at=? WHERE id=?`,
+		nullID(d.MediaID), nullID(d.DownloadClientID), d.ClientItemID, d.Size, d.Status, d.Progress, d.ETASeconds,
+		d.Error, formatTime(d.UpdatedAt), formatTimePtr(d.ImportedAt), d.ID)
+}
+
+// DeleteDownload removes a download record.
+func (s *Store) DeleteDownload(ctx context.Context, id int64) error {
+	return exec1(ctx, s.DB, `DELETE FROM downloads WHERE id = ?`, id)
+}

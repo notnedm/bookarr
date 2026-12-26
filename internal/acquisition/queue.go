@@ -1,0 +1,485 @@
+package acquisition
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/notnedm/bookarr/internal/downloadclient"
+	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/store"
+)
+
+const (
+	searchPause = 2 * time.Second
+
+	// vanishPolls is how many consecutive polls a download must be missing
+	// from its client before it counts as gone.
+	vanishPolls = 3
+	// stallTimeout is how long a download may make no progress.
+	stallTimeout = 6 * time.Hour
+
+	clientRemoved  = "download client was removed"
+	clientDisabled = "download client is disabled"
+)
+
+// watch is the in-memory state of one tracked download.
+type watch struct {
+	misses   int
+	progress float64
+	since    time.Time // when progress last changed; zero while not downloading
+}
+
+// failure is a failed download of a media.
+type failure struct {
+	mediaID int64
+	reason  string
+}
+
+// completed is a finished download waiting to be imported.
+type completed struct {
+	download store.Download
+	row      store.DownloadClient
+	client   downloadclient.Client
+	path     string // local content path, "" when the client reported none
+}
+
+// PollQueue refreshes the tracked downloads from their clients, imports the
+// finished ones and handles failures.
+func (s *Service) PollQueue(ctx context.Context) error {
+	ready, failed, err := s.syncQueue(ctx)
+	errs := []error{err}
+	// Imports and searches run outside the queue lock: they can take long.
+	for _, c := range ready {
+		if ctx.Err() != nil {
+			break
+		}
+		errs = append(errs, s.importCompleted(ctx, c))
+	}
+	if len(failed) > 0 {
+		settings, err := s.st.Acquisition(ctx)
+		errs = append(errs, err)
+		for _, f := range failed {
+			if ctx.Err() != nil {
+				break
+			}
+			if settings.RetryFailed {
+				grabbed, err := s.AutoSearch(ctx, f.mediaID)
+				if err != nil {
+					s.logger.Warn("searching again after failed download", "media", f.mediaID, "error", err)
+				}
+				if grabbed {
+					continue
+				}
+			}
+			errs = append(errs, s.failRequests(ctx, f))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// failRequests marks the approved requests of a media failed, unless another
+// download or search for it is under way.
+func (s *Service) failRequests(ctx context.Context, f failure) error {
+	if _, busy := s.searching.Load(f.mediaID); busy || ctx.Err() != nil {
+		return nil
+	}
+	active, err := s.st.ActiveDownloadsByMediaIDs(ctx, []int64{f.mediaID})
+	if err != nil || len(active) > 0 {
+		return err
+	}
+	media, err := s.st.GetMedia(ctx, f.mediaID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.st.TransitionRequests(ctx, media.BookID, media.MediaType, model.RequestFailed, f.reason, model.RequestApproved)
+}
+
+// syncQueue updates the download rows and returns the downloads ready to
+// import and those that failed.
+func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []failure, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Rows are read before the clients are asked, so every row's torrent had
+	// been added by then.
+	active, err := s.st.ActiveDownloads(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var errs []error
+	byClient := map[int64][]store.Download{}
+	tracked := make(map[int64]bool, len(active))
+	for _, d := range active {
+		switch {
+		case d.Status == model.DownloadImportBlocked: // waits for the user
+		case d.DownloadClientID == 0:
+			d.Status, d.Error, d.ETASeconds = model.DownloadImportBlocked, clientRemoved, 0
+			errs = append(errs, s.save(ctx, &d))
+		default:
+			tracked[d.ID] = true
+			byClient[d.DownloadClientID] = append(byClient[d.DownloadClientID], d)
+		}
+	}
+	for id := range s.watches {
+		if !tracked[id] {
+			delete(s.watches, id)
+		}
+	}
+	if len(byClient) == 0 {
+		return nil, nil, errors.Join(errs...)
+	}
+	rows, err := s.st.ListDownloadClients(ctx)
+	if err != nil {
+		return nil, nil, errors.Join(append(errs, err)...)
+	}
+
+	for _, row := range rows {
+		downloads := byClient[row.ID]
+		if len(downloads) == 0 {
+			continue
+		}
+		if !row.Enabled {
+			for _, d := range downloads {
+				delete(s.watches, d.ID)
+				if d.Error != clientDisabled {
+					d.Error, d.ETASeconds = clientDisabled, 0
+					errs = append(errs, s.save(ctx, &d))
+				}
+			}
+			continue
+		}
+		client, err := s.client(row)
+		var items []downloadclient.Item
+		if err == nil {
+			items, err = client.Items(ctx)
+		}
+		if err != nil {
+			s.logger.Warn("download client unavailable", "client", row.Name, "error", err)
+			for _, d := range downloads {
+				delete(s.watches, d.ID)
+			}
+			continue
+		}
+		byHash := make(map[string]downloadclient.Item, len(items))
+		for _, item := range items {
+			byHash[strings.ToLower(item.ID)] = item
+		}
+
+		// A client listing nothing while several downloads are expected is
+		// more likely still starting up than emptied.
+		suspect := len(items) == 0 && len(downloads) > 1
+		for _, d := range downloads {
+			item, found := byHash[strings.ToLower(d.ClientItemID)]
+			if !found {
+				// Items is filtered by label, which the user may have changed.
+				other, err := client.Lookup(ctx, d.ClientItemID)
+				switch {
+				case err == nil:
+					item, found = *other, true
+				case !errors.Is(err, downloadclient.ErrNotFound):
+					s.logger.Warn("looking up download", "client", row.Name, "release", d.ReleaseTitle, "error", err)
+					delete(s.watches, d.ID)
+					continue
+				case suspect:
+					delete(s.watches, d.ID)
+					continue
+				}
+			}
+			w := s.watches[d.ID]
+			if found {
+				w.misses = 0
+			} else if w.misses++; w.misses < vanishPolls {
+				s.watches[d.ID] = w
+				continue
+			}
+			done := found && item.Progress >= 1
+			switch {
+			case !found && (d.Status == model.DownloadCompleted || d.Status == model.DownloadImporting):
+				d.Status, d.Error = model.DownloadImportBlocked, "download was removed from the client before it could be imported"
+				errs = append(errs, s.save(ctx, &d))
+			case !found:
+				failed, err = s.fail(ctx, d, "download disappeared from the client", failed)
+				errs = append(errs, err)
+			case !done && item.Status == "error":
+				reason := item.Error
+				if reason == "" {
+					reason = "the download client reported an error"
+				}
+				failed, err = s.fail(ctx, d, reason, failed)
+				errs = append(errs, err)
+			case done && (item.Status == "seeding" || item.Status == "completed" || item.Status == "error"):
+				d.Status, d.Progress, d.ETASeconds, d.Error = model.DownloadImporting, 1, 0, ""
+				if item.Size > 0 {
+					d.Size = item.Size
+				}
+				if err := s.save(ctx, &d); err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				path := ""
+				if item.ContentPath != "" {
+					path = localPath(item.ContentPath, row.RemotePath, row.LocalPath)
+				}
+				ready = append(ready, completed{download: d, row: row, client: client, path: path})
+			default:
+				next := d
+				switch item.Status {
+				case "queued":
+					next.Status = model.DownloadQueued
+				case "paused":
+					next.Status = model.DownloadPaused
+				default:
+					next.Status = model.DownloadDownloading
+				}
+				next.Progress, next.ETASeconds, next.Error = item.Progress, item.ETASeconds, item.Error
+				if item.Size > 0 {
+					next.Size = item.Size
+				}
+				if done || next.Status != model.DownloadDownloading {
+					w.since = time.Time{}
+				} else if now := s.now(); w.since.IsZero() || w.progress != item.Progress {
+					w.progress, w.since = item.Progress, now
+				} else if now.Sub(w.since) >= stallTimeout {
+					failed, err = s.fail(ctx, next, "download stalled: no progress for 6 hours", failed)
+					errs = append(errs, err)
+					continue
+				}
+				s.watches[d.ID] = w
+				if next != d {
+					errs = append(errs, s.save(ctx, &next))
+				}
+			}
+		}
+	}
+	return ready, failed, errors.Join(errs...)
+}
+
+// save updates a download row, ignoring one that has been deleted meanwhile.
+func (s *Service) save(ctx context.Context, d *store.Download) error {
+	if err := s.st.UpdateDownload(ctx, d); !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+// fail marks a download failed, blocklists its release and appends it to
+// failed.
+func (s *Service) fail(ctx context.Context, d store.Download, reason string, failed []failure) ([]failure, error) {
+	delete(s.watches, d.ID)
+	d.Status, d.Error, d.ETASeconds = model.DownloadFailed, reason, 0
+	if err := s.save(ctx, &d); err != nil || d.MediaID == 0 {
+		return failed, err
+	}
+	if err := s.blocklist(ctx, d, reason); err != nil {
+		return failed, err
+	}
+	if err := s.resetMedia(ctx, d.MediaID); err != nil {
+		return failed, err
+	}
+	media, err := s.st.GetMedia(ctx, d.MediaID)
+	if err != nil {
+		return failed, err
+	}
+	s.history(ctx, media, "downloadFailed", d.ReleaseTitle, map[string]any{"indexer": d.Indexer, "error": reason})
+	return append(failed, failure{d.MediaID, reason}), nil
+}
+
+func (s *Service) blocklist(ctx context.Context, d store.Download, reason string) error {
+	return s.st.AddBlocklist(ctx, &store.BlocklistEntry{
+		MediaID: d.MediaID, GUID: d.GUID, SourceTitle: d.ReleaseTitle, Indexer: d.Indexer, Reason: reason,
+	})
+}
+
+// resetMedia takes a media out of the downloading state once nothing is being
+// downloaded for it.
+func (s *Service) resetMedia(ctx context.Context, mediaID int64) error {
+	active, err := s.st.ActiveDownloadsByMediaIDs(ctx, []int64{mediaID})
+	if err != nil || len(active) > 0 {
+		return err
+	}
+	files, err := s.st.ListFiles(ctx, mediaID)
+	if err != nil {
+		return err
+	}
+	status := store.MediaMissing
+	if len(files) > 0 {
+		status = store.MediaAvailable
+	}
+	if err := s.st.SetMediaStatus(ctx, mediaID, status); !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+// importCompleted hands a finished download to the library. An import failure
+// blocks the download rather than failing the job.
+func (s *Service) importCompleted(ctx context.Context, c completed) error {
+	d := c.download
+	var (
+		imported int
+		err      error
+	)
+	switch {
+	case d.MediaID == 0:
+		err = errors.New("the book was removed from the library")
+	case c.path == "":
+		err = errors.New("the download client did not report a content path")
+	default:
+		imported, err = s.lib.ImportDownload(ctx, d.MediaID, c.path)
+		if err == nil && imported == 0 {
+			err = fmt.Errorf("no importable files found in %s", c.path)
+		}
+	}
+	if err != nil && ctx.Err() != nil {
+		return nil // interrupted by shutdown: the row stays "importing" and is retried
+	}
+	// The import has happened (or failed): record it even during shutdown.
+	ctx = context.WithoutCancel(ctx)
+	if err != nil {
+		s.logger.Warn("import failed", "release", d.ReleaseTitle, "path", c.path, "error", err)
+		d.Status, d.Error = model.DownloadImportBlocked, err.Error()
+		if d.MediaID != 0 {
+			media, merr := s.st.GetMedia(ctx, d.MediaID)
+			if merr == nil {
+				s.history(ctx, media, "importFailed", d.ReleaseTitle, map[string]any{"error": err.Error(), "path": c.path})
+			} else if !errors.Is(merr, store.ErrNotFound) {
+				return errors.Join(merr, s.save(ctx, &d))
+			}
+		}
+		return s.save(ctx, &d)
+	}
+	now := time.Now().UTC()
+	d.Status, d.Error, d.ImportedAt = model.DownloadImported, "", &now
+	if err := s.save(ctx, &d); err != nil {
+		return err
+	}
+	if c.row.RemoveOnImport {
+		// A torrent's data may still be seeding; a usenet download's files have
+		// no further use once imported.
+		deleteData := downloadclient.Protocol(c.row.Kind) == protocolUsenet
+		if err := c.client.Remove(ctx, d.ClientItemID, deleteData); err != nil {
+			s.logger.Warn("removing imported download from client", "client", c.row.Name, "release", d.ReleaseTitle, "error", err)
+		}
+	}
+	return nil
+}
+
+// localPath translates a path reported by a download client by replacing the
+// remote prefix with the local one.
+func localPath(path, remote, local string) string {
+	if remote == "" || local == "" {
+		return path
+	}
+	rest, ok := strings.CutPrefix(path, strings.TrimRight(remote, `/\`))
+	if !ok || (rest != "" && rest[0] != '/' && rest[0] != '\\') {
+		return path
+	}
+	if strings.Contains(remote, `\`) { // Windows client
+		rest = strings.ReplaceAll(rest, `\`, "/")
+	}
+	return filepath.Join(local, rest)
+}
+
+// SearchMissing searches for every monitored media that is missing, or
+// available below its profile's cutoff, one at a time.
+func (s *Service) SearchMissing(ctx context.Context) error {
+	media, err := s.st.ListMonitoredMedia(ctx, store.MediaMissing, store.MediaAvailable)
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, len(media))
+	for i := range media {
+		ids[i] = media[i].ID
+	}
+	active, err := s.st.ActiveDownloadsByMediaIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	files, err := s.st.FilesByMediaIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+
+	var first error
+	searched, failed := 0, 0
+	for i := range media {
+		m := &media[i]
+		if _, ok := active[m.ID]; ok {
+			continue
+		}
+		if m.Status == store.MediaAvailable {
+			profile, err := s.profile(ctx, m)
+			if err != nil {
+				return err
+			}
+			if _, upgrade := upgradeFrom(target{media: m, profile: profile}, files[m.ID]); len(files[m.ID]) == 0 || !upgrade {
+				continue
+			}
+		}
+		if searched > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(searchPause):
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		searched++
+		if _, err := s.AutoSearch(ctx, m.ID); err != nil {
+			s.logger.Warn("automatic search failed", "media", m.ID, "error", err)
+			if failed++; first == nil {
+				first = err
+			}
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d searches failed: %w", failed, searched, first)
+	}
+	return nil
+}
+
+// RemoveDownload forgets a download, optionally deleting it (with its data)
+// from the client and blocklisting the release.
+func (s *Service) RemoveDownload(ctx context.Context, id int64, removeFromClient, blocklist bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, err := s.st.GetDownload(ctx, id)
+	if err != nil {
+		return err
+	}
+	if removeFromClient && d.DownloadClientID != 0 && d.ClientItemID != "" {
+		row, err := s.st.GetDownloadClient(ctx, d.DownloadClientID)
+		if err != nil {
+			return err
+		}
+		client, err := s.client(*row)
+		if err == nil {
+			err = client.Remove(ctx, d.ClientItemID, true)
+		}
+		if err != nil {
+			return fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
+		}
+		ctx = context.WithoutCancel(ctx)
+	}
+	if blocklist {
+		if err := s.blocklist(ctx, *d, "removed from the queue"); err != nil {
+			return err
+		}
+	}
+	if err := s.st.DeleteDownload(ctx, id); err != nil {
+		return err
+	}
+	delete(s.watches, id) // the id may be reused
+	if d.MediaID == 0 {
+		return nil
+	}
+	return s.resetMedia(ctx, d.MediaID)
+}

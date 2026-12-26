@@ -1,0 +1,185 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/notnedm/bookarr/internal/auth"
+	"github.com/notnedm/bookarr/internal/metadata"
+	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/store"
+)
+
+const discoverPageSize = 20
+
+func (s *Server) registerDiscoverRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/discover/trending", auth.RequireUser(s.handleTrending))
+	mux.HandleFunc("GET /api/v1/discover/subject/{subject}", auth.RequireUser(s.handleSubject))
+	mux.HandleFunc("GET /api/v1/discover/recently-added", auth.RequireUser(s.handleRecentlyAdded))
+	mux.HandleFunc("GET /api/v1/search", auth.RequireUser(s.handleSearch))
+	mux.HandleFunc("GET /api/v1/book/{foreignId}", auth.RequireUser(s.handleBook))
+	mux.HandleFunc("GET /api/v1/author/{foreignId}", auth.RequireUser(s.handleAuthor))
+}
+
+func pageNumber(r *http.Request) int {
+	page, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || page < 1 {
+		return 1
+	}
+	// Bounded so that page*discoverPageSize cannot overflow.
+	return min(page, 1000)
+}
+
+// writeWorks responds with one page of provider results. Providers report no
+// total, so while more may follow the total is set just past this page.
+func (s *Server) writeWorks(w http.ResponseWriter, r *http.Request, works []model.Work, page int, more, hideAvailable bool) {
+	books, err := s.bookDTOs(r.Context(), works, currentUser(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	total := (page-1)*discoverPageSize + len(works)
+	if more {
+		total = page*discoverPageSize + 1
+	}
+	if hideAvailable {
+		books = slices.DeleteFunc(books, func(b model.BookDTO) bool {
+			for _, m := range b.Media {
+				if m.Status == model.StatusAvailable {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	writeJSON(w, http.StatusOK, model.Page[model.BookDTO]{Results: books, Total: total})
+}
+
+func (s *Server) handleTrending(w http.ResponseWriter, r *http.Request) {
+	s.discover(w, r, s.Metadata.Trending)
+}
+
+func (s *Server) handleSubject(w http.ResponseWriter, r *http.Request) {
+	s.discover(w, r, func(ctx context.Context, languages []string, page, limit int) ([]model.Work, error) {
+		return s.Metadata.Subject(ctx, r.PathValue("subject"), languages, page, limit)
+	})
+}
+
+func (s *Server) discover(w http.ResponseWriter, r *http.Request,
+	list func(ctx context.Context, languages []string, page, limit int) ([]model.Work, error)) {
+	general, err := s.Store.General(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	page := pageNumber(r)
+	works, err := list(r.Context(), general.Languages, page, discoverPageSize)
+	if err != nil {
+		s.failUpstream(w, r, "Metadata lookup failed", err)
+		return
+	}
+	// Language filtering can shorten a page that is not the last one.
+	s.writeWorks(w, r, works, page, len(works) > 0, general.HideAvailable)
+}
+
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	text := strings.TrimSpace(q.Get("q"))
+	if text == "" {
+		writeError(w, http.StatusBadRequest, "q is required")
+		return
+	}
+	var languages []string
+	if lang := q.Get("lang"); lang != "" {
+		languages = strings.Split(lang, ",") // "all" is understood by metadata
+	} else {
+		general, err := s.Store.General(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		languages = general.Languages
+	}
+	page := pageNumber(r)
+	works, err := s.Metadata.Search(r.Context(), metadata.Query{
+		Text: text, Languages: languages, Page: page, Limit: discoverPageSize,
+	})
+	if err != nil {
+		s.failUpstream(w, r, "Metadata search failed", err)
+		return
+	}
+	s.writeWorks(w, r, works, page, len(works) >= discoverPageSize, false)
+}
+
+func (s *Server) handleRecentlyAdded(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	books, _, err := s.Store.ListLibrary(ctx, store.LibraryFilter{Sort: "added", AvailableOnly: true, Limit: discoverPageSize})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	dtos, err := s.libraryDTOs(ctx, books, currentUser(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, model.Page[model.BookDTO]{Results: dtos, Total: len(dtos)})
+}
+
+func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	foreignID := r.PathValue("foreignId")
+	work, err := s.Metadata.Get(ctx, foreignID)
+	if err != nil {
+		// Books already in the library stay viewable without the providers.
+		local, lerr := s.Store.GetBookByForeignID(ctx, foreignID)
+		if errors.Is(lerr, store.ErrNotFound) {
+			s.failUpstream(w, r, "Metadata lookup failed", err)
+			return
+		}
+		if lerr != nil {
+			s.fail(w, r, lerr)
+			return
+		}
+		dto, derr := s.bookDTOByID(ctx, local.ID, currentUser(r))
+		if derr != nil {
+			s.fail(w, r, derr)
+			return
+		}
+		writeJSON(w, http.StatusOK, dto)
+		return
+	}
+	books, err := s.bookDTOs(ctx, []model.Work{*work}, currentUser(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, books[0])
+}
+
+func (s *Server) handleAuthor(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	general, err := s.Store.General(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	author, err := s.Metadata.Author(ctx, r.PathValue("foreignId"), general.Languages)
+	if err != nil {
+		s.failUpstream(w, r, "Metadata lookup failed", err)
+		return
+	}
+	books, err := s.bookDTOs(ctx, author.Works, currentUser(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		model.AuthorDetail
+		Works []model.BookDTO `json:"works"` // shadows AuthorDetail.Works
+	}{*author, books})
+}

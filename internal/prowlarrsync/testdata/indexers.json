@@ -1,0 +1,45 @@
+[
+  {
+    "id": 1,
+    "name": "BookTracker",
+    "enable": true,
+    "protocol": "torrent",
+    "privacy": "private",
+    "tags": [1],
+    "capabilities": {
+      "categories": [
+        {"id": 7000, "name": "Books", "subCategories": [{"id": 7020, "name": "Books/EBook", "subCategories": []}]},
+        {"id": 3000, "name": "Audio", "subCategories": [{"id": 3030, "name": "Audio/Audiobook", "subCategories": []}]},
+        {"id": 100001, "name": "Custom", "subCategories": []}
+      ]
+    },
+    "fields": [{"name": "baseUrl", "value": "https://tracker.example"}]
+  },
+  {
+    "id": 2,
+    "name": "ShowTracker",
+    "enable": true,
+    "protocol": "torrent",
+    "privacy": "public",
+    "tags": [1],
+    "capabilities": {"categories": [{"id": 5000, "name": "TV", "subCategories": [{"id": 5040}]}]}
+  },
+  {
+    "id": 3,
+    "name": "NewsBooks",
+    "enable": true,
+    "protocol": "usenet",
+    "privacy": "private",
+    "tags": [],
+    "capabilities": {"categories": [{"id": 7000, "subCategories": []}]}
+  },
+  {
+    "id": 4,
+    "name": "DisabledBooks",
+    "enable": false,
+    "protocol": "torrent",
+    "privacy": "semiPrivate",
+    "tags": [2],
+    "capabilities": {"categories": [{"id": 7000, "subCategories": []}]}
+  }
+]

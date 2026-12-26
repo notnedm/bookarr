@@ -1,0 +1,14 @@
+# Allowlist: only what the Dockerfile copies reaches the build context, so local
+# data, media and config directories are never sent to the daemon.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!web
+!docker
+
+web/node_modules
+web/dist
+internal/webui/static/dist
+**/.DS_Store

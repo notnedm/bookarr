@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookarr: request, manage and download ebooks and audiobooks</title>
+  <meta name="description" content="A self-hosted library manager for ebooks and audiobooks, with Seerr-style requests, sign-in with Plex, local accounts or SSO, Prowlarr sync, and downloads through Transmission, qBittorrent or SABnzbd (usenet).">
+  <meta name="theme-color" content="#101828">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Bookarr">
+  <meta property="og:description" content="Request, manage and download ebooks and audiobooks.">
+  <meta property="og:url" content="https://notnedm.github.io/bookarr/">
+  <meta property="og:image" content="https://notnedm.github.io/bookarr/assets/screenshots/discover.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a href="./index.html"><img src="assets/logo.svg" alt="Bookarr home" width="131" height="32"></a>
+    <nav aria-label="Main">
+      <a href="#install">Install</a>
+      <a href="https://github.com/notnedm/bookarr">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="title">
+      <div class="hero-copy">
+        <h1 id="title">Bookarr</h1>
+        <div>
+          <p class="pitch">Request, manage and download ebooks and audiobooks: the Sonarr/Radarr + Seerr experience for books. Sign in with Plex, local accounts or your SSO provider.</p>
+          <div class="actions">
+            <a class="button primary" href="#install">Install</a>
+            <a class="button" href="https://github.com/notnedm/bookarr">GitHub</a>
+          </div>
+        </div>
+      </div>
+      <figure class="shot">
+        <img src="assets/screenshots/discover.png" width="1440" height="900" fetchpriority="high"
+             alt="Bookarr Discover page: a sidebar, a search bar and rows of book covers">
+      </figure>
+    </section>
+
+    <section class="section wrap" aria-labelledby="how-title">
+      <h2 id="how-title">From a request to a file on their device</h2>
+      <p>Bookarr sits between the services you already run. It asks Prowlarr where a book is, hands the release to your download client, and files the result.</p>
+      <ol class="flow">
+        <li><strong>Sign-in</strong> Sign in with Plex, local accounts or your SSO provider.</li>
+        <li><strong>Request</strong> They ask for the ebook, the audiobook or both. You approve, or it is automatic.</li>
+        <li><strong>Prowlarr search</strong> Releases are filtered by language and quality profile, then scored.</li>
+        <li><strong>Download</strong> Transmission, qBittorrent or SABnzbd (usenet) takes it, labelled <code>bookarr</code>.</li>
+        <li><strong>Library</strong> Files are hardlinked or copied into your folders and renamed.</li>
+        <li><strong>Their file</strong> Users download the raw file from Bookarr.</li>
+      </ol>
+    </section>
+
+    <section class="section wrap" aria-labelledby="signin-title">
+      <h2 id="signin-title">Sign-in options</h2>
+      <p>Plex is the default. <code>BOOKARR__AUTH__METHOD</code> picks which login flow is shown first. The first account created by any method is the owner.</p>
+      <ul class="signin">
+        <li>
+          <h3>Plex</h3>
+          <p>People with access to your Plex server sign in with their Plex account.</p>
+        </li>
+        <li>
+          <h3>Local accounts</h3>
+          <p>Set <code>BOOKARR__AUTH__METHOD=local</code>. A first-run onboarding page creates the admin, who then adds other users.</p>
+        </li>
+        <li>
+          <h3>OpenID Connect</h3>
+          <p>Authentik, Authelia, Keycloak, Pocket ID and other providers. Register this redirect URI:</p>
+          <p><code>https://&lt;host&gt;/api/v1/auth/oidc/callback</code></p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section wrap" aria-labelledby="features-title">
+      <h2 id="features-title">What it does</h2>
+      <dl class="features">
+        <div>
+          <dt>One entry per book</dt>
+          <dd><span class="ebook">Ebook</span> and <span class="audio">Audiobook</span> are separate media on that entry, each monitored, requested, searched, downloaded and served on its own.</dd>
+        </div>
+        <div>
+          <dt>Discover, search, request</dt>
+          <dd>Seerr-style browsing with approvals, declines and per-user auto-approve permissions.</dd>
+        </div>
+        <div>
+          <dt>Sign in your way</dt>
+          <dd>Sign in with Plex, local accounts or your SSO provider, with per-user permissions.</dd>
+        </div>
+        <div>
+          <dt>Connect Prowlarr once</dt>
+          <dd>Its torrent and usenet book indexers are imported and kept in sync. Filter them by Prowlarr tag.</dd>
+        </div>
+        <div>
+          <dt>Torrents and usenet</dt>
+          <dd>Transmission, qBittorrent or SABnzbd (usenet). Downloads carry the <code>bookarr</code> label or category. Remote path mapping covers clients on other hosts.</dd>
+        </div>
+        <div>
+          <dt>Language filters</dt>
+          <dd>Search results and releases default to English. Change it globally, per profile or per search.</dd>
+        </div>
+        <div>
+          <dt>Quality profiles</dt>
+          <dd>Ranked formats with a cutoff, minimum audio bitrate, size limits and an option to reject abridged releases.</dd>
+        </div>
+        <div>
+          <dt>Automation and import</dt>
+          <dd>Automatic or interactive search, queue monitoring, hardlink import with renaming templates, library scan and manual import.</dd>
+        </div>
+        <div>
+          <dt>Kindle conversion</dt>
+          <dd>Converts an EPUB with calibre, offered only when the book has no Kindle-ready file.</dd>
+        </div>
+        <div>
+          <dt>Metadata sources</dt>
+          <dd>Open Library, Google Books, Hardcover and Audible, merged into one entry. Hardcover needs an API key.</dd>
+        </div>
+        <div>
+          <dt>Raw file downloads</dt>
+          <dd>Users get the files themselves. Multi-file audiobooks arrive as one zip.</dd>
+        </div>
+        <div>
+          <dt>Small to run</dt>
+          <dd>A single Go binary with an embedded web UI, a SQLite database and multi-arch container images.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="section wrap" aria-labelledby="shots-title">
+      <h2 id="shots-title">Screenshots</h2>
+      <p>Select an image to open it at full size.</p>
+      <div class="gallery">
+        <figure>
+          <a class="shot-link" href="assets/screenshots/discover.png"><img class="shot" src="assets/screenshots/discover.png" width="1440" height="900" loading="lazy" alt="Discover page with rows of book covers"></a>
+          <figcaption>Discover: browse for something to read or hear.</figcaption>
+        </figure>
+        <figure>
+          <a class="shot-link" href="assets/screenshots/book.png"><img class="shot" src="assets/screenshots/book.png" width="1440" height="900" loading="lazy" alt="Book page with cover, description and separate Ebook and Audiobook panels"></a>
+          <figcaption>Book page: one book, separate Ebook and Audiobook panels.</figcaption>
+        </figure>
+        <figure>
+          <a class="shot-link" href="assets/screenshots/requests.png"><img class="shot" src="assets/screenshots/requests.png" width="1440" height="900" loading="lazy" alt="Requests page listing requested books and their status"></a>
+          <figcaption>Requests: see who asked for what, approve or decline.</figcaption>
+        </figure>
+        <figure>
+          <a class="shot-link" href="assets/screenshots/activity.png"><img class="shot" src="assets/screenshots/activity.png" width="1440" height="900" loading="lazy" alt="Activity page showing the download queue"></a>
+          <figcaption>Activity: follow downloads and see why an import failed.</figcaption>
+        </figure>
+        <figure>
+          <a class="shot-link" href="assets/screenshots/prowlarr.png"><img class="shot" src="assets/screenshots/prowlarr.png" width="1440" height="900" loading="lazy" alt="Prowlarr connection settings with synced indexers"></a>
+          <figcaption>Prowlarr: enter the URL and API key, then sync.</figcaption>
+        </figure>
+        <figure>
+          <a class="shot-link" href="assets/screenshots/settings.png"><img class="shot" src="assets/screenshots/settings.png" width="1440" height="900" loading="lazy" alt="Settings page with tabbed configuration forms"></a>
+          <figcaption>Settings: configure in the browser or with environment variables.</figcaption>
+        </figure>
+        <figure>
+          <a class="shot-link" href="assets/screenshots/login.png"><img class="shot" src="assets/screenshots/login.png" width="1440" height="900" loading="lazy" alt="Login page showing the available sign-in methods"></a>
+          <figcaption>Login: sign-in options.</figcaption>
+        </figure>
+        <figure>
+          <a class="shot-link" href="assets/screenshots/setup.png"><img class="shot" src="assets/screenshots/setup.png" width="1440" height="900" loading="lazy" alt="Onboarding page with a form to create the admin account"></a>
+          <figcaption>Onboarding: create the admin account for local sign-in.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section wrap" id="install" aria-labelledby="install-title">
+      <h2 id="install-title">Install</h2>
+      <p>Bookarr listens on port <code>8789</code> and keeps its database in <code>/config</code>. Mount downloads and library under one <code>/data</code> mount so imports can hardlink.</p>
+      <ul class="jump">
+        <li><a href="#compose">Docker Compose</a></li>
+        <li><a href="#docker-run">docker run</a></li>
+        <li><a href="#kubernetes">Kubernetes</a></li>
+        <li><a href="#binary">Binary</a></li>
+      </ul>
+
+      <div class="method" id="compose">
+        <div>
+          <h3>Docker Compose</h3>
+          <p>Save as <code>compose.yaml</code>, set your Prowlarr API key, then run <code>docker compose up -d</code>. Delete the two Prowlarr lines to set it up in the web UI instead.</p>
+        </div>
+        <div class="code" data-label="Docker Compose file">
+          <pre tabindex="0"><code>services:
+  bookarr:
+    image: ghcr.io/notnedm/bookarr:latest  # pin X.Y.Z for Renovate
+    container_name: bookarr
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+      - BOOKARR__PROWLARR__URL=http://prowlarr:9696
+      - BOOKARR__PROWLARR__APIKEY=your-prowlarr-api-key
+    volumes:
+      - ./config:/config
+      - /data:/data
+    ports:
+      - "8789:8789"
+    restart: unless-stopped</code></pre>
+        </div>
+      </div>
+
+      <div class="method" id="docker-run">
+        <div>
+          <h3>docker run</h3>
+          <p>The same settings without Compose. <code>PUID</code> and <code>PGID</code> must be able to write to your media folders.</p>
+        </div>
+        <div class="code" data-label="docker run command">
+          <pre tabindex="0"><code>docker run -d --name bookarr \
+  -p 8789:8789 \
+  -e PUID=1000 -e PGID=1000 -e TZ=Etc/UTC \
+  -e BOOKARR__PROWLARR__URL=http://prowlarr:9696 \
+  -e BOOKARR__PROWLARR__APIKEY=your-prowlarr-api-key \
+  -v /path/to/config:/config \
+  -v /data:/data \
+  --restart unless-stopped \
+  ghcr.io/notnedm/bookarr:latest</code></pre>
+        </div>
+      </div>
+
+      <div class="method" id="kubernetes">
+        <div>
+          <h3>Kubernetes</h3>
+          <p>Create the claims <code>bookarr-config</code> and <code>media</code>, and the secret:</p>
+          <p><code>kubectl create secret generic bookarr --from-literal=prowlarr-apikey=YOUR_KEY</code></p>
+          <p>Keep one replica: the database is SQLite.</p>
+        </div>
+        <div class="code" data-label="Kubernetes Deployment">
+          <pre tabindex="0"><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bookarr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: bookarr }
+  template:
+    metadata:
+      labels: { app: bookarr }
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: bookarr
+          image: ghcr.io/notnedm/bookarr:latest
+          ports:
+            - containerPort: 8789
+          env:
+            - name: TZ
+              value: Etc/UTC
+            - name: BOOKARR__PROWLARR__URL
+              value: http://prowlarr:9696
+            - name: BOOKARR__PROWLARR__APIKEY
+              valueFrom:
+                secretKeyRef:
+                  name: bookarr
+                  key: prowlarr-apikey
+          readinessProbe:
+            httpGet: { path: /api/v1/status, port: 8789 }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: media, mountPath: /data }
+      volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: bookarr-config }
+        - name: media
+          persistentVolumeClaim: { claimName: media }</code></pre>
+        </div>
+      </div>
+
+      <div class="method" id="binary">
+        <div>
+          <h3>Binary</h3>
+          <p>Download the archive for your system from <a href="https://github.com/notnedm/bookarr/releases/latest">GitHub Releases</a>: Linux and macOS (<code>amd64</code>, <code>arm64</code>) or Windows (<code>amd64</code>). The database goes in <code>./config</code> unless you say otherwise.</p>
+          <p>Kindle conversion needs <code>ebook-convert</code> from calibre installed on the host.</p>
+        </div>
+        <div class="code" data-label="binary commands">
+          <pre tabindex="0"><code># Linux amd64 shown; replace X.Y.Z with the release version
+tar -xzf bookarr_X.Y.Z_linux_amd64.tar.gz
+cd bookarr_X.Y.Z_linux_amd64
+./bookarr</code></pre>
+        </div>
+      </div>
+
+      <h3 class="first-run">First run</h3>
+      <p>Open <code>http://localhost:8789</code> and create the owner account (sign in with Plex or SSO, or use the local onboarding page) before you expose Bookarr to anyone else. With Plex, pick your Plex server. Then add your ebook and audiobook root folders, and add your download client.</p>
+    </section>
+
+    <section class="section wrap" aria-labelledby="config-title">
+      <h2 id="config-title">Configuration</h2>
+      <p>Sonarr/Radarr-style variables, <code>BOOKARR__SECTION__KEY</code>. Append <code>_FILE</code> to any of them to read the value from a Docker or Kubernetes secret. A setting fixed by a variable is read-only in the web UI.</p>
+      <div class="table">
+        <table>
+          <caption>Common variables</caption>
+          <thead>
+            <tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">What it sets</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>PUID</code> / <code>PGID</code></th><td><code>1000</code></td><td>User and group in the container</td></tr>
+            <tr><th scope="row"><code>UMASK</code></th><td><code>002</code></td><td>File creation mask</td></tr>
+            <tr><th scope="row"><code>TZ</code></th><td><code>UTC</code></td><td>Time zone</td></tr>
+            <tr><th scope="row"><code>BOOKARR__SERVER__PORT</code></th><td><code>8789</code></td><td>HTTP port</td></tr>
+            <tr><th scope="row"><code>BOOKARR__SERVER__URLBASE</code></th><td>empty</td><td>Reverse proxy sub path, such as <code>/bookarr</code></td></tr>
+            <tr><th scope="row"><code>BOOKARR__APP__CONFIGDIR</code></th><td><code>./config</code> (image: <code>/config</code>)</td><td>Database location</td></tr>
+            <tr><th scope="row"><code>BOOKARR__LOG__LEVEL</code></th><td><code>info</code></td><td><code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code></td></tr>
+            <tr><th scope="row"><code>BOOKARR__AUTH__APIKEY</code></th><td>generated</td><td>Fixed API key, 32 characters or more</td></tr>
+            <tr><th scope="row"><code>BOOKARR__AUTH__METHOD</code></th><td><code>plex</code></td><td>Default login flow: <code>plex</code>, <code>local</code> or <code>oidc</code></td></tr>
+            <tr><th scope="row"><code>BOOKARR__AUTH__METHODS</code></th><td>the method, plus <code>oidc</code> when configured</td><td>Comma-separated enabled methods</td></tr>
+            <tr><th scope="row"><code>BOOKARR__OIDC__ISSUER</code></th><td>empty</td><td>Issuer URL of your provider</td></tr>
+            <tr><th scope="row"><code>BOOKARR__OIDC__CLIENTID</code></th><td>empty</td><td>OIDC client ID</td></tr>
+            <tr><th scope="row"><code>BOOKARR__OIDC__CLIENTSECRET_FILE</code></th><td>unset</td><td>File holding the client secret</td></tr>
+            <tr><th scope="row"><code>BOOKARR__OIDC__PROVIDERNAME</code></th><td><code>SSO</code></td><td>Name on the sign-in button</td></tr>
+            <tr><th scope="row"><code>BOOKARR__OIDC__AUTOREDIRECT</code></th><td><code>false</code></td><td>With method <code>oidc</code>, go straight to the provider</td></tr>
+            <tr><th scope="row"><code>BOOKARR__PROWLARR__URL</code></th><td>empty</td><td>Prowlarr address</td></tr>
+            <tr><th scope="row"><code>BOOKARR__PROWLARR__APIKEY</code></th><td>empty</td><td>Prowlarr API key</td></tr>
+            <tr><th scope="row"><code>BOOKARR__GENERAL__LANGUAGES</code></th><td><code>en</code></td><td>Comma-separated language codes, such as <code>en,de</code></td></tr>
+            <tr><th scope="row"><code>BOOKARR__ROOTFOLDERS__EBOOK</code></th><td>unset</td><td>Ebook root folder, such as <code>/data/media/ebooks</code></td></tr>
+            <tr><th scope="row"><code>BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__KIND</code></th><td>unset</td><td><code>transmission</code>, with <code>__HOST</code> and <code>__PORT</code>. The middle part is a name you choose (<code>A-Z</code>, <code>0-9</code>), one per client.</td></tr>
+            <tr><th scope="row"><code>BOOKARR__DOWNLOADCLIENTS__SABNZBD__KIND</code></th><td>unset</td><td><code>sabnzbd</code>, with <code>__HOST</code>, <code>__PORT</code> and <code>__APIKEY</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><a href="https://github.com/notnedm/bookarr#configuration">Full list of variables in the README</a></p>
+    </section>
+
+    <section class="section wrap" aria-labelledby="tags-title">
+      <h2 id="tags-title">Image tags and versions</h2>
+      <p>Releases use Renovate-friendly semver tags. Images are multi-arch.</p>
+      <div class="table">
+        <table>
+          <caption>Tags of <code>ghcr.io/notnedm/bookarr</code></caption>
+          <thead>
+            <tr><th scope="col">Tag</th><th scope="col">What you get</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>X.Y.Z</code></th><td>One exact release. Recommended with Renovate.</td></tr>
+            <tr><th scope="row"><code>X.Y</code></th><td>Newest patch release of that minor version</td></tr>
+            <tr><th scope="row"><code>X</code></th><td>Newest release of that major version</td></tr>
+            <tr><th scope="row"><code>latest</code></th><td>Newest release</td></tr>
+            <tr><th scope="row"><code>X.Y.Z-calibre</code>, <code>X.Y-calibre</code>, <code>X-calibre</code>, <code>latest-calibre</code></th><td>The same releases with calibre, for Kindle conversion</td></tr>
+            <tr><th scope="row"><code>edge</code>, <code>edge-calibre</code></th><td>Latest build of <code>main</code>, not a release</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section wrap faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Questions</h2>
+
+      <h3>Can people read or listen inside Bookarr?</h3>
+      <p>No. There is no reader or player. Users download the raw files and open them in the app or device they like.</p>
+
+      <h3>Usenet?</h3>
+      <p>Yes, SABnzbd (NZBGet may follow).</p>
+
+      <h3>Can it replace Readarr?</h3>
+      <p>It covers requesting, searching, downloading and organising ebooks and audiobooks. It is a separate project: it does not read a Readarr database. Existing folders can be brought in with manual import.</p>
+
+      <h3>Do I need Plex?</h3>
+      <p>No. Use local accounts or your SSO provider instead. Scripts can use an API key.</p>
+
+      <h3>Do I need Prowlarr?</h3>
+      <p>No. You can add Torznab or Newznab indexers yourself. Prowlarr saves you doing that one by one.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/notnedm/bookarr">GitHub</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/releases">Releases</a></li>
+        <li><a href="https://github.com/notnedm/bookarr/blob/main/LICENSE">MIT license</a></li>
+      </ul>
+      <p>Bookarr is not affiliated with Plex, Sonarr, Radarr or Seerr.</p>
+      <p>AI was used to design and write Bookarr.</p>
+    </div>
+  </footer>
+</body>
+</html>

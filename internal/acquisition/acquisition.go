@@ -1,0 +1,458 @@
+// Package acquisition searches indexers, grabs releases into download clients
+// and tracks the queue until the library imports the files.
+package acquisition
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/notnedm/bookarr/internal/downloadclient"
+	"github.com/notnedm/bookarr/internal/indexer"
+	"github.com/notnedm/bookarr/internal/library"
+	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/parser"
+	"github.com/notnedm/bookarr/internal/store"
+)
+
+var (
+	// ErrNoClient means no enabled download client can take the release.
+	ErrNoClient = errors.New("no enabled download client")
+	// ErrClient wraps failures reported by a download client.
+	ErrClient = errors.New("download client error")
+)
+
+const (
+	indexerTimeout     = 45 * time.Second
+	indexerConcurrency = 4
+	noUsenetClient     = "no usenet download client configured"
+	protocolTorrent    = "torrent"
+	protocolUsenet     = "usenet"
+)
+
+// importer is the part of the library service the queue needs.
+type importer interface {
+	ImportDownload(ctx context.Context, mediaID int64, path string) (int, error)
+}
+
+// Service runs searches and tracks downloads.
+type Service struct {
+	st     *store.Store
+	lib    importer
+	hc     *http.Client
+	logger *slog.Logger
+
+	// mu serialises queue state changes, so that a download being removed by
+	// the user is never mistaken for one that vanished from its client.
+	mu sync.Mutex
+	// searching holds the media ids with an AutoSearch in flight.
+	searching sync.Map
+	// watches tracks, per download id, what only consecutive polls can tell.
+	// Guarded by mu.
+	watches map[int64]watch
+
+	// cache holds the latest interactive search results per media id.
+	cacheMu sync.Mutex
+	cache   map[int64]releaseBatch
+
+	now func() time.Time
+}
+
+// New returns an acquisition service.
+func New(st *store.Store, lib *library.Service, hc *http.Client, logger *slog.Logger) *Service {
+	return &Service{st: st, lib: lib, hc: hc, logger: logger, watches: map[int64]watch{}, now: time.Now}
+}
+
+// target is one media to acquire, with everything a search needs.
+type target struct {
+	media   *store.BookMedia
+	book    *store.Book
+	profile store.QualityProfile
+}
+
+func (s *Service) target(ctx context.Context, mediaID int64) (target, error) {
+	var t target
+	var err error
+	if t.media, err = s.st.GetMedia(ctx, mediaID); err != nil {
+		return t, err
+	}
+	if t.book, err = s.st.GetBook(ctx, t.media.BookID); err != nil {
+		return t, err
+	}
+	t.profile, err = s.profile(ctx, t.media)
+	return t, err
+}
+
+// profile returns the media's quality profile, else the default of its type,
+// else one that allows anything.
+func (s *Service) profile(ctx context.Context, m *store.BookMedia) (store.QualityProfile, error) {
+	if m.QualityProfileID != 0 {
+		p, err := s.st.GetQualityProfile(ctx, m.QualityProfileID)
+		if err == nil {
+			return *p, nil
+		}
+		if !errors.Is(err, store.ErrNotFound) {
+			return store.QualityProfile{}, err
+		}
+	}
+	p, err := s.st.DefaultQualityProfile(ctx, m.MediaType)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.QualityProfile{MediaType: m.MediaType}, nil
+	}
+	if err != nil {
+		return store.QualityProfile{}, err
+	}
+	return *p, nil
+}
+
+func parserProfile(mt model.MediaType, p store.QualityProfile) parser.Profile {
+	return parser.Profile{
+		MediaType:      mt,
+		Formats:        p.Formats,
+		CutoffFormat:   p.CutoffFormat,
+		MinBitrateKbps: p.MinBitrateKbps,
+		Languages:      p.Languages,
+		MinSizeMB:      p.MinSizeMB,
+		MaxSizeMB:      p.MaxSizeMB,
+		RejectAbridged: p.RejectAbridged,
+	}
+}
+
+// Search queries every enabled indexer and returns the evaluated releases,
+// accepted and best first. It fails only when every indexer fails. The
+// releases carry no download links; GrabCached takes them by GUID.
+func (s *Service) Search(ctx context.Context, mediaID int64) ([]model.ReleaseDTO, error) {
+	t, err := s.target(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.search(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	s.remember(mediaID, out)
+	return out, nil
+}
+
+func (s *Service) search(ctx context.Context, t target) ([]model.ReleaseDTO, error) {
+	profile := parserProfile(t.media.MediaType, t.profile)
+	if len(profile.Languages) == 0 {
+		general, err := s.st.General(ctx)
+		if err != nil {
+			return nil, err
+		}
+		profile.Languages = general.Languages
+	}
+	settings, err := s.st.Acquisition(ctx)
+	if err != nil {
+		return nil, err
+	}
+	clients, err := s.st.ListDownloadClients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hasUsenet := slices.ContainsFunc(clients, takes(protocolUsenet))
+	blocked, err := s.st.MediaBlocklist(ctx, t.media.ID)
+	if err != nil {
+		return nil, err
+	}
+	blockedGUIDs := make(map[string]bool, len(blocked))
+	blockedTitles := make(map[string]bool, len(blocked))
+	for _, b := range blocked {
+		if b.GUID != "" {
+			blockedGUIDs[b.GUID] = true
+		}
+		if b.SourceTitle != "" {
+			blockedTitles[strings.ToLower(b.SourceTitle)] = true
+		}
+	}
+
+	releases, err := s.queryIndexers(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+
+	ref := parser.BookRef{Title: t.book.Title, Authors: make([]string, len(t.book.Authors))}
+	for i, a := range t.book.Authors {
+		ref.Authors[i] = a.Name
+	}
+	out := make([]model.ReleaseDTO, 0, len(releases))
+	seenGUID := make(map[string]bool, len(releases))
+	seenTitle := make(map[string]bool, len(releases))
+	for _, r := range releases {
+		// The same release is often listed by several indexers; the one from
+		// the highest priority indexer comes first and wins.
+		titleKey := normalise(r.Title) + "|" + strconv.FormatInt(r.Size, 10)
+		if (r.GUID != "" && seenGUID[r.GUID]) || seenTitle[titleKey] {
+			continue
+		}
+		seenGUID[r.GUID], seenTitle[titleKey] = true, true
+
+		d := parser.Evaluate(profile, ref, r)
+		rejections := d.Rejections
+		if rejections == nil {
+			rejections = []string{}
+		}
+		if blockedGUIDs[r.GUID] || blockedTitles[strings.ToLower(r.Title)] {
+			rejections = append(rejections, "Release is blocklisted")
+		}
+		switch {
+		case r.Protocol == protocolUsenet:
+			if !hasUsenet {
+				rejections = append(rejections, noUsenetClient)
+			}
+		// The parser already reports torrents without any seeder.
+		case r.Seeders < settings.MinSeeders && (r.Seeders > 0 || r.Protocol != "torrent"):
+			rejections = append(rejections, fmt.Sprintf("%d seeders is below the minimum of %d", r.Seeders, settings.MinSeeders))
+		}
+		languages := d.Languages
+		if languages == nil {
+			languages = []string{}
+		}
+		out = append(out, model.ReleaseDTO{
+			Release: r, Format: d.Format, BitrateKbps: d.BitrateKbps, Languages: languages,
+			Accepted: len(rejections) == 0, Rejections: rejections, Score: d.Score,
+		})
+	}
+	slices.SortStableFunc(out, func(a, b model.ReleaseDTO) int {
+		if a.Accepted != b.Accepted {
+			if a.Accepted {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(b.Seeders, a.Seeders))
+	})
+	return out, nil
+}
+
+// queryIndexers returns the releases of all enabled indexers in priority order.
+func (s *Service) queryIndexers(ctx context.Context, t target) ([]model.Release, error) {
+	all, err := s.st.ListIndexers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	enabled := slices.DeleteFunc(all, func(i store.Indexer) bool { return !i.Enabled })
+	query := indexer.SearchQuery{Title: t.book.Title, MediaType: t.media.MediaType}
+	if len(t.book.Authors) > 0 {
+		query.Author = t.book.Authors[0].Name
+	}
+	// The per-indexer context bounds the request, not the client's own timeout.
+	hc := *s.hc
+	hc.Timeout = 0
+
+	results := make([][]model.Release, len(enabled))
+	errs := make([]error, len(enabled))
+	slots := make(chan struct{}, indexerConcurrency)
+	var wg sync.WaitGroup
+	for i, row := range enabled {
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			ictx, cancel := context.WithTimeout(ctx, indexerTimeout)
+			defer cancel()
+			results[i], errs[i] = indexer.Search(ictx, &hc, indexer.Config{
+				ID: row.ID, Name: row.Name, Kind: row.Kind, BaseURL: row.BaseURL, APIKey: row.APIKey, Categories: row.Categories,
+			}, query)
+		}()
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	failed := 0
+	for _, err := range errs {
+		if err != nil {
+			failed++
+			s.logger.Warn("indexer search failed", "error", err)
+		}
+	}
+	if failed > 0 && failed == len(enabled) {
+		return nil, fmt.Errorf("all indexers failed: %w", errors.Join(errs...))
+	}
+	return slices.Concat(results...), nil
+}
+
+// normalise reduces a release title to its lowercase letters and digits.
+func normalise(title string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, title)
+}
+
+// bestFormat returns the highest ranked format among the files.
+func bestFormat(p parser.Profile, files []store.MediaFile) string {
+	best := ""
+	for _, f := range files {
+		if best == "" || parser.Better(p, f.Format, best) {
+			best = f.Format
+		}
+	}
+	return best
+}
+
+// upgradeFrom reports whether the profile wants something better than the
+// files on disk, and the best format they have.
+func upgradeFrom(t target, files []store.MediaFile) (string, bool) {
+	p := parserProfile(t.media.MediaType, t.profile)
+	best := bestFormat(p, files)
+	return best, t.profile.UpgradeAllowed && parser.Better(p, p.CutoffFormat, best)
+}
+
+// AutoSearch grabs the best accepted release. It does nothing when the media
+// already has an active download, or has files that the profile does not want
+// upgraded; with files on disk only a better format is grabbed.
+func (s *Service) AutoSearch(ctx context.Context, mediaID int64) (bool, error) {
+	if _, busy := s.searching.LoadOrStore(mediaID, struct{}{}); busy {
+		return false, nil
+	}
+	defer s.searching.Delete(mediaID)
+
+	active, err := s.st.ActiveDownloadsByMediaIDs(ctx, []int64{mediaID})
+	if err != nil || len(active) > 0 {
+		return false, err
+	}
+	t, err := s.target(ctx, mediaID)
+	if err != nil {
+		return false, err
+	}
+	files, err := s.st.ListFiles(ctx, mediaID)
+	if err != nil {
+		return false, err
+	}
+	best, upgrade := upgradeFrom(t, files)
+	if len(files) > 0 && !upgrade {
+		return false, nil
+	}
+	releases, err := s.search(ctx, t)
+	if err != nil {
+		return false, err
+	}
+	profile := parserProfile(t.media.MediaType, t.profile)
+	var noClient error
+	for _, r := range releases {
+		if !r.Accepted {
+			break // accepted releases sort first
+		}
+		if len(files) > 0 && !parser.Better(profile, r.Format, best) {
+			continue
+		}
+		_, err := s.Grab(ctx, mediaID, r.Release)
+		if errors.Is(err, ErrNoClient) {
+			noClient = err // a release of the other protocol may still be grabbable
+			continue
+		}
+		return err == nil, err
+	}
+	return false, noClient
+}
+
+// takes matches the enabled download clients of a protocol.
+func takes(protocol string) func(store.DownloadClient) bool {
+	return func(c store.DownloadClient) bool { return c.Enabled && downloadclient.Protocol(c.Kind) == protocol }
+}
+
+// Grab hands a release to the preferred download client of its protocol and
+// tracks it.
+func (s *Service) Grab(ctx context.Context, mediaID int64, r model.Release) (int64, error) {
+	media, err := s.st.GetMedia(ctx, mediaID)
+	if err != nil {
+		return 0, err
+	}
+	usenet := r.Protocol == protocolUsenet
+	protocol, url := protocolTorrent, cmp.Or(r.MagnetURL, r.DownloadURL)
+	if usenet {
+		protocol, url = protocolUsenet, r.DownloadURL
+	}
+	clients, err := s.st.ListDownloadClients(ctx) // ordered by priority, id
+	if err != nil {
+		return 0, err
+	}
+	i := slices.IndexFunc(clients, takes(protocol))
+	if i < 0 {
+		if usenet {
+			return 0, fmt.Errorf("%w: %s", ErrNoClient, noUsenetClient)
+		}
+		return 0, ErrNoClient
+	}
+	if url == "" {
+		return 0, errors.New("release has no magnet or download URL")
+	}
+	row := clients[i]
+	client, err := s.client(row)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
+	}
+	req := downloadclient.AddRequest{URL: url, DownloadDir: row.DownloadDir}
+	if usenet {
+		// SABnzbd gets the file itself: it may not be able to reach the indexer.
+		nzb, err := downloadclient.FetchNZB(ctx, s.hc, url)
+		if err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
+		}
+		req = downloadclient.AddRequest{NZB: nzb, Name: r.Title}
+	}
+	id, err := client.Add(ctx, req)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
+	}
+
+	// The client has the download now: record it even if the caller gave up.
+	ctx = context.WithoutCancel(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	active, err := s.st.ActiveDownloads(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, d := range active {
+		if d.MediaID == mediaID && d.DownloadClientID == row.ID && d.ClientItemID == id {
+			return d.ID, nil
+		}
+	}
+	download := store.Download{
+		MediaID: mediaID, DownloadClientID: row.ID, ClientItemID: id, ReleaseTitle: r.Title, Indexer: r.Indexer,
+		GUID: r.GUID, Protocol: r.Protocol, Size: r.Size, Status: model.DownloadQueued,
+	}
+	if err := s.st.CreateDownload(ctx, &download); err != nil {
+		return 0, err
+	}
+	if err := s.st.SetMediaStatus(ctx, mediaID, store.MediaDownloading); err != nil {
+		return 0, err
+	}
+	s.history(ctx, media, "grabbed", r.Title, map[string]any{"indexer": r.Indexer, "size": r.Size, "client": row.Name})
+	return download.ID, nil
+}
+
+func (s *Service) client(row store.DownloadClient) (downloadclient.Client, error) {
+	return downloadclient.New(downloadclient.Config{
+		ID: row.ID, Name: row.Name, Kind: row.Kind, Host: row.Host, Port: row.Port, UseTLS: row.UseTLS, URLBase: row.URLBase,
+		Username: row.Username, Password: row.Password, APIKey: row.APIKey, Label: cmp.Or(row.Label, downloadclient.DefaultLabel),
+		DownloadDir: row.DownloadDir,
+	}, s.hc)
+}
+
+// history records an event; a failure is logged, not returned.
+func (s *Service) history(ctx context.Context, media *store.BookMedia, event, sourceTitle string, data map[string]any) {
+	err := s.st.AddHistory(ctx, &store.HistoryEvent{
+		BookID: media.BookID, MediaID: media.ID, MediaType: media.MediaType,
+		Event: event, SourceTitle: sourceTitle, Data: data,
+	})
+	if err != nil {
+		s.logger.Warn("recording history", "event", event, "media", media.ID, "error", err)
+	}
+}

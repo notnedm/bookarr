@@ -1,0 +1,540 @@
+# Bookarr architecture
+
+Bookarr is a Sonarr/Radarr-style library manager for **ebooks and audiobooks**
+with a Seerr-style request & consumption front end. It talks to **Prowlarr**
+(or any Torznab/Newznab indexer) for search and to **Transmission** (or
+qBittorrent) for downloads, organises completed downloads into a library on
+disk, and lets Plex-authenticated users request books and download files that
+are already in the library.
+
+This document is the binding contract between packages. Shared Go types live
+in `internal/model/model.go` (JSON DTOs included); the frontend mirrors them
+in `web/src/api/types.ts`.
+
+## 1. Decisions
+
+| Topic | Decision |
+|---|---|
+| Backend language | Go 1.24+ (Rust toolchain not available on the build host; Go gives one static, low-memory binary). |
+| Dependencies | stdlib + `modernc.org/sqlite` (pure Go, no cgo). Nothing else without orchestrator approval. |
+| HTTP | `net/http` ServeMux method+path patterns (`mux.HandleFunc("GET /api/v1/book/{foreignId}", ...)`). |
+| Logging | `log/slog`, JSON or text per config. |
+| Storage | One SQLite file `<dataDir>/bookarr.db`, WAL, `foreign_keys=ON`, `busy_timeout=5000`. Migrations are numbered `.sql` files embedded in `internal/db/migrations/`. |
+| Frontend | Vite + React 19 + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`) + `react-router` v7 (library mode) + `swr` + `@heroicons/react` + `@headlessui/react`. Built into `internal/webui/static/dist` and embedded in the binary. |
+| Auth | "Sign in with Plex" only (Plex PIN OAuth). Session cookie for the browser, `X-Api-Key` header for automation. |
+| Media model | One **book** row per work. Each book has up to two **book_media** rows (`ebook`, `audiobook`), each independently monitored, requested, searched, downloaded and served. |
+| Language filter | Global `general.languages` (ISO 639-1, default `["en"]`) filters metadata search/discover results and indexer releases; quality profiles may override for releases. Search UI can override per query. |
+| Consumption | Raw file download only (no readers/players). Multi-file audiobooks are served as a streamed zip (store, no compression). |
+| Download label | Every torrent handed to a download client gets the label/tag/category **`bookarr`** (configurable per client, default `bookarr`). |
+| Port | `8789` by default (`BOOKARR__SERVER__PORT`). |
+| Configuration | Sonarr/Radarr-style environment variables (`BOOKARR__SECTION__KEY`, see §10) with defaults; container honours linuxserver-style `PUID`/`PGID` (1000:1000), `UMASK`, `TZ`; data lives in `/config`. |
+| Prowlarr | Connect Prowlarr once; its indexers are synced into Bookarr as Torznab indexers (`internal/prowlarrsync`, §11). |
+
+## 2. Repository layout and ownership
+
+```
+cmd/bookarr/main.go          wiring + startup/shutdown
+internal/model/              shared types + API DTOs (contract, do not break)
+internal/config/             env config
+internal/db/                 sqlite open + migrations (embedded .sql)
+internal/store/              typed repositories over the schema (only package that writes SQL)
+internal/auth/               sessions, API key, permission middleware, context helpers
+internal/api/                HTTP server, router, JSON helpers, handlers, DTO builders
+internal/webui/              go:embed of static/ (static/dist = built SPA)
+internal/jobs/               generic interval scheduler
+internal/metadata/           Open Library, Google Books, Hardcover, Audible/Audnexus; merge + language filter
+internal/indexer/            Prowlarr + Torznab/Newznab search clients
+internal/parser/             release-title parsing + release scoring against a profile
+internal/downloadclient/     Transmission + qBittorrent clients, torrent/magnet helpers
+internal/plex/               plex.tv PIN auth, user, servers, shared users
+internal/library/            naming, import (hardlink/copy/move), scanning, file serving, add/refresh books
+internal/acquisition/        search → decide → grab → track queue → hand to library import
+web/                         frontend source (package.json, vite.config.ts, src/)
+```
+
+## 3. Package APIs
+
+Signatures below are the contract. Packages may add unexported helpers and
+extra exported functions, but must keep these.
+
+### internal/config
+
+```go
+type Config struct {
+    Port       int    // BOOKARR__SERVER__PORT, default 8789
+    BindAddr   string // BOOKARR__SERVER__BINDADDRESS, default "*" (all interfaces)
+    URLBase    string // BOOKARR__SERVER__URLBASE, default "" (e.g. "/bookarr")
+    DataDir    string // BOOKARR__APP__CONFIGDIR, default "./config" (image: /config); created if missing
+    LogLevel   string // BOOKARR__LOG__LEVEL debug|info|warn|error, default info
+    LogFormat  string // BOOKARR__LOG__FORMAT text|json, default text
+    APIKey     string // BOOKARR__AUTH__APIKEY, default "" = generated on first boot and stored
+    DevMode    bool   // BOOKARR__APP__DEV=true: CORS for vite dev server on :5173
+    Env        *Env   // settings overrides + provisioning parsed from BOOKARR__* (see §10)
+}
+func Load() (Config, error) // every variable also accepts NAME_FILE (read once, one trailing newline trimmed)
+```
+
+### internal/db
+
+```go
+func Open(path string) (*sql.DB, error) // opens, sets pragmas, runs migrations
+```
+
+### internal/store
+
+`type Store struct{ DB *sql.DB }`, `func New(db *sql.DB) *Store`. Repository
+methods grouped by table (`Users`, `Sessions`, `Settings`, `Books`, `Authors`,
+`Media`, `Files`, `Requests`, `Indexers`, `DownloadClients`, `QualityProfiles`,
+`RootFolders`, `Downloads`, `History`, `Blocklist`, `Jobs`). Row structs are
+exported (`store.User`, `store.Book`, ...). Settings helpers:
+`GetJSON(ctx, key string, dst any) (found bool, err error)` and
+`SetJSON(ctx, key string, v any) error`, plus typed helpers for each settings
+section in §5 that return defaults when absent.
+
+### internal/auth
+
+```go
+const SessionCookie = "bookarr_session"
+func NewSession(ctx, st *store.Store, userID int64) (token string, expires time.Time, err error)
+func Middleware(st *store.Store) func(http.Handler) http.Handler // resolves cookie or X-Api-Key / ?apikey= into a user in ctx
+func UserFrom(ctx) (*store.User, bool)
+func Require(perm model.Permission, h http.HandlerFunc) http.HandlerFunc // 401 if anonymous, 403 if missing perm
+func RequireUser(h http.HandlerFunc) http.HandlerFunc
+```
+API key requests act as the owner user (lowest id with PermAdmin).
+
+### internal/jobs
+
+```go
+type Scheduler struct{...}
+func New(logger *slog.Logger) *Scheduler
+func (s *Scheduler) Register(name, displayName string, interval time.Duration, fn func(context.Context) error)
+func (s *Scheduler) Start(ctx context.Context)          // runs until ctx done; a job never overlaps itself
+func (s *Scheduler) Trigger(name string) error          // run now (async)
+func (s *Scheduler) List() []Status
+type Status struct { Name, DisplayName string; IntervalSeconds int64; LastRun, NextRun *time.Time; LastDurationMs int64; LastError string; Running bool }
+```
+
+Registered jobs (wired in main): `queue` "Download queue monitor" 30s,
+`missing` "Search missing books" 12h, `refresh` "Refresh metadata" 24h,
+`scan` "Library scan" 6h, `sessions` "Expired session cleanup" 1h.
+
+### internal/metadata
+
+```go
+type Config struct {
+    EnableOpenLibrary, EnableGoogleBooks, EnableHardcover, EnableAudible bool
+    GoogleBooksAPIKey string // optional
+    HardcoverAPIKey   string // required for Hardcover
+    AudibleRegion     string // "us","uk","ca","au","de","fr","it","es","in","jp"; default "us"
+}
+type Query struct { Text, Author string; Languages []string; Page, Limit int }
+type Service struct{...}
+func New(cfg Config, hc *http.Client, logger *slog.Logger) *Service
+func (s *Service) SetConfig(cfg Config)
+func (s *Service) Search(ctx, q Query) ([]model.Work, error)                 // merged, deduped, language-filtered
+func (s *Service) Get(ctx, foreignID string) (*model.Work, error)          // full detail incl. Audiobook enrichment
+func (s *Service) Trending(ctx, languages []string, page, limit int) ([]model.Work, error)
+func (s *Service) Subject(ctx, subject string, languages []string, page, limit int) ([]model.Work, error)
+func (s *Service) Author(ctx, foreignID string, languages []string) (*model.AuthorDetail, error)
+func (s *Service) Test(ctx, provider string) error                         // "openlibrary"|"googlebooks"|"hardcover"|"audible"
+var ErrNotFound = errors.New("metadata: not found")
+```
+Merging: works from different providers are the same book when ISBN-13s
+intersect or normalised title (lowercase, punctuation/subtitle stripped) and
+normalised first-author surname match. Precedence: Open Library identity,
+best-available description/cover (Hardcover > Google > Open Library), Audible
+for audiobook fields. Bounded in-memory TTL cache (≤1000 entries, 6h).
+
+### internal/indexer
+
+```go
+type Config struct { ID int64; Name, Kind, BaseURL, APIKey string; Categories []int } // Kind: "prowlarr"|"torznab"|"newznab"
+type SearchQuery struct { Title, Author string; MediaType model.MediaType; Categories []int; Limit int }
+func Search(ctx, hc *http.Client, cfg Config, q SearchQuery) ([]model.Release, error)
+func Test(ctx, hc *http.Client, cfg Config) error
+func DefaultCategories(mt model.MediaType) []int // ebook: 7000,7020 ; audiobook: 3030
+const CatBooks, CatEbook, CatComics, CatAudiobook = 7000, 7020, 7030, 3030
+```
+Prowlarr: `GET {base}/api/v1/search?query=<title author>&type=search&categories=..&limit=..` with `X-Api-Key`.
+Torznab/Newznab: `GET {base}?t=book&title=..&author=..&cat=..&apikey=..`, falling back to `t=search&q=..` when caps lack `book-search`.
+
+### internal/parser
+
+```go
+type Parsed struct { Format string; MediaType model.MediaType; BitrateKbps int; Languages []string; Abridged, Retail bool }
+func Parse(releaseTitle string) Parsed
+func FormatFromPath(path string) (format string, mt model.MediaType, ok bool) // by extension
+type Profile struct { MediaType model.MediaType; Formats []string; CutoffFormat string; MinBitrateKbps int; Languages []string; MinSizeMB, MaxSizeMB int64; RejectAbridged bool }
+type BookRef struct { Title string; Authors []string }
+type Decision struct { Parsed; Accepted bool; Rejections []string; Score int }
+func Evaluate(p Profile, b BookRef, r model.Release) Decision
+func Better(p Profile, a, b string) bool // format a ranks above format b in profile
+```
+Ebook formats: `epub, azw3, mobi, pdf, cbz, cbr, fb2, djvu, txt`.
+Audiobook formats: `m4b, mp3, m4a, flac, ogg, opus, aac, wma`.
+Releases without a detected language are assumed English (`en`).
+
+### internal/downloadclient
+
+```go
+type Config struct { ID int64; Name, Kind, Host string; Port int; UseTLS bool; URLBase, Username, Password, Label, DownloadDir string } // Kind "transmission"|"qbittorrent"; Label default "bookarr"
+type AddRequest struct { URL string /* magnet or http(s) .torrent */; TorrentFile []byte; DownloadDir string; Paused bool }
+type Item struct { ID string /* lowercase info-hash */; Name string; Status string /* queued|downloading|paused|seeding|completed|error */; Progress float64; Size int64; ETASeconds int64; SavePath, ContentPath, Error string; Labels []string }
+type Client interface {
+    Test(ctx) error
+    Add(ctx, AddRequest) (id string, err error)  // applies cfg.Label ("bookarr")
+    Items(ctx) ([]Item, error)                   // only items carrying cfg.Label
+    Item(ctx, id string) (*Item, error)
+    Remove(ctx, id string, deleteData bool) error
+}
+func New(cfg Config, hc *http.Client) (Client, error)
+func FetchTorrent(ctx, hc *http.Client, url string) (torrent []byte, magnet string, err error) // follows redirects; a redirect to magnet: returns magnet
+func InfoHash(torrent []byte) (string, error)
+func MagnetInfoHash(magnet string) (string, error)
+```
+Transmission: RPC with `X-Transmission-Session-Id` 409 handshake; `torrent-add`
+with `labels:[label]` and `metainfo` (base64) or `filename` (magnet), then
+`torrent-set {ids:[hash], labels:[...existing, label]}` so Transmission 3.x
+also gets the label. qBittorrent: `/api/v2` login cookie, `torrents/add` with
+`category=label` and `tags=label`; categories created on demand.
+
+### internal/plex
+
+```go
+type Client struct { ClientID, Product, Version string; HTTP *http.Client; BaseURL string /* default https://plex.tv */ }
+type Pin struct { ID int64; Code string }
+type User struct { ID int64; UUID, Username, Title, Email, Thumb string }
+type Server struct { Name, MachineID string; Owned bool }
+type SharedUser struct { User; ServerMachineIDs []string }
+func (c *Client) CreatePin(ctx) (Pin, error)                 // POST /api/v2/pins?strong=true
+func (c *Client) AuthURL(p Pin, forwardURL string) string    // https://app.plex.tv/auth#?clientID=..&code=..&context[device][product]=Bookarr[&forwardUrl=..]
+func (c *Client) CheckPin(ctx, id int64) (token string, err error) // "" while unclaimed
+func (c *Client) User(ctx, token string) (User, error)       // GET /api/v2/user
+func (c *Client) Servers(ctx, token string) ([]Server, error) // GET /api/v2/resources, provides=server
+func (c *Client) HasServerAccess(ctx, token, machineID string) (bool, error)
+func (c *Client) SharedUsers(ctx, ownerToken string) ([]SharedUser, error) // GET https://plex.tv/api/users (XML)
+var ErrUnauthorized = errors.New("plex: unauthorized")
+```
+
+### internal/library
+
+```go
+type Service struct{...}
+func New(st *store.Store, meta *metadata.Service, logger *slog.Logger) *Service
+func (s *Service) AddBook(ctx, w *model.Work, media []model.MediaType, monitored bool) (bookID int64, err error) // upsert book+authors, create book_media with default profile/root folder
+func (s *Service) RefreshBook(ctx, bookID int64) error
+func (s *Service) DeleteBook(ctx, bookID int64, deleteFiles bool) error
+func (s *Service) ImportDownload(ctx, mediaID int64, localPath string) (imported int, err error) // organise files under the root folder, record media_files, set status available, mark requests available, history
+func (s *Service) ScanMedia(ctx, mediaID int64) error  // reconcile media_files with disk
+func (s *Service) ScanAll(ctx) error
+func (s *Service) Unmapped(ctx) ([]UnmappedFolder, error)
+func (s *Service) ManualImport(ctx, path string, mediaID int64) (int, error)
+func (s *Service) DeleteFile(ctx, fileID int64) error
+func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, fileID int64)
+func (s *Service) ServeMedia(w http.ResponseWriter, r *http.Request, mediaID int64) // 1 file → file; many → streamed zip
+```
+
+### internal/acquisition
+
+```go
+type Service struct{...}
+func New(st *store.Store, lib *library.Service, hc *http.Client, logger *slog.Logger) *Service
+func (s *Service) Search(ctx, mediaID int64) ([]model.ReleaseDTO, error) // all enabled indexers in parallel, evaluated, sorted
+func (s *Service) AutoSearch(ctx, mediaID int64) (grabbed bool, err error)
+func (s *Service) Grab(ctx, mediaID int64, r model.Release) (downloadID int64, err error)
+func (s *Service) PollQueue(ctx) error      // job "queue"
+func (s *Service) SearchMissing(ctx) error  // job "missing"
+func (s *Service) RemoveDownload(ctx, id int64, removeFromClient, blocklist bool) error
+```
+
+## 4. Database schema (migration 0001; 0002 adds `managed_by` to indexers/download_clients/root_folders and `indexers.prowlarr_id`)
+
+All timestamps are UTC `TEXT` in RFC 3339 (`strftime('%Y-%m-%dT%H:%M:%SZ','now')` defaults).
+
+- `users(id PK, plex_id INTEGER UNIQUE NOT NULL, username, email, avatar, plex_token, permissions INTEGER NOT NULL, created_at, updated_at)`
+- `sessions(token_hash TEXT PK, user_id → users ON DELETE CASCADE, created_at, expires_at)`
+- `settings(key TEXT PK, value TEXT NOT NULL)` — JSON values
+- `authors(id PK, foreign_id TEXT UNIQUE, name NOT NULL, sort_name, bio, image_url, created_at)`
+- `books(id PK, foreign_id TEXT UNIQUE NOT NULL, title NOT NULL, subtitle, sort_title, description, cover_url, language, published_date, publisher, page_count, series, series_position, isbn10, isbn13, open_library_id, google_id, hardcover_id, genres TEXT /*JSON*/, rating, rating_count, audiobook TEXT /*JSON model.AudiobookInfo*/, created_at, updated_at, refreshed_at)`
+- `book_authors(book_id → books CASCADE, author_id → authors CASCADE, position, PK(book_id, author_id))`
+- `book_media(id PK, book_id → books CASCADE, media_type CHECK IN ('ebook','audiobook'), monitored INTEGER, status TEXT CHECK IN ('missing','downloading','available'), quality_profile_id → quality_profiles, root_folder_id → root_folders, path TEXT /*absolute folder*/, added_at, UNIQUE(book_id, media_type))`
+- `media_files(id PK, media_id → book_media CASCADE, path TEXT UNIQUE NOT NULL /*absolute*/, size, format, bitrate_kbps, added_at)`
+- `quality_profiles(id PK, name, media_type, formats TEXT /*JSON best-first*/, cutoff_format, min_bitrate_kbps, languages TEXT /*JSON, empty = general.languages*/, min_size_mb, max_size_mb, reject_abridged, upgrade_allowed, is_default)`
+- `root_folders(id PK, path UNIQUE NOT NULL, media_type, is_default)`
+- `indexers(id PK, name, kind, base_url, api_key, categories TEXT /*JSON*/, enabled, priority, created_at)`
+- `download_clients(id PK, name, kind, host, port, use_tls, url_base, username, password, label DEFAULT 'bookarr', download_dir, remote_path, local_path, enabled, priority, remove_on_import, created_at)`
+- `downloads(id PK, media_id → book_media ON DELETE SET NULL, download_client_id → download_clients ON DELETE SET NULL, client_item_id, release_title, indexer, guid, protocol, size, status, progress REAL, eta_seconds, error, added_at, updated_at, imported_at)`
+- `history(id PK, book_id, media_id, media_type, event, source_title, data TEXT /*JSON*/, user_id, created_at)` (no FKs, survives deletes)
+- `blocklist(id PK, media_id, guid, source_title, indexer, reason, created_at)`
+- `requests(id PK, book_id → books CASCADE, media_type, status, note, requested_by → users CASCADE, modified_by → users SET NULL, created_at, updated_at)`
+- `job_runs(name PK, last_run, last_duration_ms, last_error)`
+
+Seeded by migration: quality profiles "Any Ebook" (`["epub","azw3","mobi","pdf"]`, cutoff `epub`, default) and
+"Any Audiobook" (`["m4b","mp3","m4a","flac"]`, cutoff `m4b`, min 32 kbps, default).
+
+Request rows are created against a `books` row (the book is upserted from
+metadata on request); `book_media` rows exist only once a request is approved or
+an admin adds the book.
+
+## 5. Settings (JSON under `settings.key`)
+
+```jsonc
+// general
+{ "appTitle": "Bookarr", "applicationUrl": "", "languages": ["en"],
+  "defaultPermissions": 80, "newPlexUserAccess": true, "hideAvailable": false }
+// apiKey          "32 hex chars", generated on first boot
+// plex
+{ "clientId": "<uuid generated on first boot>", "machineId": "", "serverName": "" }
+// mediaManagement
+{ "ebookFolder": "{Author Name}/{Book Title} ({Release Year})",
+  "ebookFile": "{Book Title} - {Author Name}",
+  "audiobookFolder": "{Author Name}/{Book Title} ({Release Year})",
+  "audiobookFile": "{Book Title} - {Author Name}{ - Part 00}",
+  "importMode": "hardlink" /* hardlink falls back to copy | copy | move */,
+  "renameFiles": true, "deleteEmptyFolders": true, "fileChmod": "0644", "folderChmod": "0755" }
+// metadata  (internal/metadata.Config, JSON camelCase)
+{ "enableOpenLibrary": true, "enableGoogleBooks": true, "enableHardcover": false,
+  "enableAudible": true, "googleBooksApiKey": "", "hardcoverApiKey": "", "audibleRegion": "us" }
+// acquisition
+{ "searchOnApprove": true, "searchOnAdd": true, "missingSearchHours": 12,
+  "queuePollSeconds": 30, "minSeeders": 1, "retryFailed": true }
+// conversion
+{ "enabled": true, "ebookConvertPath": "" /* empty = auto-detect */, "kindleFormat": "azw3" /* azw3|mobi */ }
+```
+Naming tokens: `{Author Name}`, `{Author SortName}`, `{Book Title}`,
+`{Book TitleThe}`, `{Release Year}`, `{Series}`, `{Series Position}`,
+`{Narrator}`, `{Format}`, `{ - Part 00}` (multi-file index, omitted for single files).
+
+## 6. HTTP API (`/api/v1`, JSON, camelCase; errors are `{"error":"message"}`)
+
+Auth column: `-` public, `U` any signed-in user, otherwise the permission.
+
+| Method & path | Auth | Body → Response |
+|---|---|---|
+| GET /status | - | → `{version, initialized, appTitle, plexConfigured, languages}` |
+| POST /auth/plex/pin | - | → `{id, code, authUrl}` + `Set-Cookie bookarr_pin` (HttpOnly nonce binding the PIN to this browser, 10 min) |
+| POST /auth/plex/pin/{id}/check | - | → 200 `UserDTO` + `Set-Cookie` · 202 `{pending:true}` · 403 `{error}` (also when the `bookarr_pin` cookie does not match the PIN) |
+| POST /auth/logout | U | → 204 |
+| GET /auth/me | U | → `UserDTO` |
+| GET /discover/trending?page= | U | → `Page<BookDTO>` |
+| GET /discover/subject/{subject}?page= | U | → `Page<BookDTO>` |
+| GET /discover/recently-added | U | → `Page<BookDTO>` (library, any media available, newest first, 20) |
+| GET /search?q=&lang=&page= | U | → `Page<BookDTO>`; `lang` = comma ISO codes, `all` disables filtering; default `general.languages` |
+| GET /book/{foreignId} | U | → `BookDTO` (live metadata merged with library state) |
+| GET /author/{foreignId} | U | → `AuthorDetail` with `works` as `BookDTO[]` |
+| GET /requests?filter=all\|pending\|approved\|available\|declined\|failed&mine=1&take=&skip= | U (non-managers see own) | → `Page<RequestDTO>` |
+| GET /requests/count | U | → `{pending, approved, available, declined, failed, total}` |
+| POST /requests | REQUEST | `{foreignId, mediaTypes:["ebook","audiobook"]}` → `RequestDTO[]`; auto-approved for AUTO_APPROVE/MANAGE_REQUESTS; 409 if already requested/available |
+| POST /requests/{id}/approve | MANAGE_REQUESTS | → `RequestDTO` |
+| POST /requests/{id}/decline | MANAGE_REQUESTS | `{reason?}` → `RequestDTO`; declining or deleting an approved request that nothing else wants unmonitors the media and, if it has no files, removes its downloads |
+| POST /requests/{id}/retry | MANAGE_REQUESTS | → `RequestDTO` (re-run search) |
+| DELETE /requests/{id} | owner of pending request or MANAGE_REQUESTS | → 204 |
+| GET /library?mediaType=&status=all\|available\|missing\|downloading&monitored=&q=&sort=title\|added\|author&take=&skip= | U (non-managers: only books with an available media) | → `Page<BookDTO>` |
+| POST /library | MANAGE_LIBRARY | `{foreignId, mediaTypes, monitored, search}` → `BookDTO` |
+| GET /library/{id} | U | → `BookDTO` |
+| DELETE /library/{id}?deleteFiles=1 | MANAGE_LIBRARY | → 204 |
+| POST /library/{id}/refresh | MANAGE_LIBRARY | → `BookDTO` |
+| PUT /library/{id}/media/{mediaType} | MANAGE_LIBRARY | `{monitored, qualityProfileId, rootFolderId}` → `BookDTO` (creates the media row if missing) |
+| GET /library/{id}/media/{mediaType}/releases | MANAGE_LIBRARY | → `ReleaseDTO[]` (interactive search; `downloadUrl`/`magnetUrl` are blank) |
+| POST /library/{id}/media/{mediaType}/search | MANAGE_LIBRARY | → 202 `{started:true}` |
+| POST /library/{id}/media/{mediaType}/grab | MANAGE_LIBRARY | `{guid, indexerId}` → `DownloadDTO`; the release comes from the cached latest search results (≤2000, 30 min), else 410 `{error}` |
+| GET /library/{id}/media/{mediaType}/download | DOWNLOAD | → file stream or zip |
+| POST /library/{id}/media/{mediaType}/convert | DOWNLOAD | `ebook` only → 202 `{started:true}`; 409 if a Kindle USB file exists, there is no EPUB or a conversion is running; 400 if conversion is disabled or calibre is missing. Progress is in `MediaInfoDTO.kindle`; history event `converted` `{source, format}` |
+| GET /library/{id}/history | MANAGE_LIBRARY | → `HistoryDTO[]` |
+| GET /files/{id}/download | DOWNLOAD | → file stream (Range supported) |
+| DELETE /files/{id} | MANAGE_LIBRARY | → 204 |
+| GET /library/import/unmapped | MANAGE_LIBRARY | → `[{path, name, mediaType, files, size, guessTitle, guessAuthor}]` |
+| POST /library/import | MANAGE_LIBRARY | `{path, foreignId, mediaType}` → `BookDTO` |
+| GET /queue | MANAGE_LIBRARY | → `DownloadDTO[]` |
+| DELETE /queue/{id}?removeFromClient=1&blocklist=1 | MANAGE_LIBRARY | → 204 |
+| GET /history?event=&take=&skip= | MANAGE_LIBRARY | → `Page<HistoryDTO>` |
+| GET /wanted/missing?take=&skip= | MANAGE_LIBRARY | → `Page<BookDTO>` |
+| GET /blocklist · DELETE /blocklist/{id} | MANAGE_LIBRARY | |
+| GET /users · GET /users/{id} | MANAGE_USERS | → `UserDTO[]` / `UserDTO` |
+| PUT /users/{id} | MANAGE_USERS | `{permissions}` → `UserDTO` (owner immutable) |
+| DELETE /users/{id} | MANAGE_USERS | → 204 (not owner) |
+| POST /users/import-from-plex | MANAGE_USERS | → `{imported}` |
+| GET/PUT /settings/general | MANAGE_SETTINGS | general (+ `apiKey` on GET, admins only); only admins may add `defaultPermissions` flags they lack |
+| POST /settings/general/regenerate-api-key | ADMIN | → `{apiKey}` |
+| GET/PUT /settings/media-management · /settings/metadata · /settings/acquisition | MANAGE_SETTINGS | section JSON |
+| POST /settings/metadata/test | MANAGE_SETTINGS | `{provider}` → 204 or 400 |
+| GET/PUT /settings/conversion | MANAGE_SETTINGS | section JSON; GET and PUT also return read-only `detectedPath`, `version` (empty when calibre is not found) |
+| POST /settings/conversion/test | MANAGE_SETTINGS | `{ebookConvertPath}` → `{path, version}` or 400 |
+| GET /settings/plex · PUT /settings/plex `{machineId}` · GET /settings/plex/servers | MANAGE_SETTINGS | |
+| GET/POST /settings/indexers · PUT/DELETE /settings/indexers/{id} · POST /settings/indexers/test | MANAGE_SETTINGS | indexer JSON `{id,name,kind,baseUrl,apiKey,categories,enabled,priority}` |
+| GET/POST /settings/download-clients · PUT/DELETE /settings/download-clients/{id} · POST /settings/download-clients/test | MANAGE_SETTINGS | `{id,name,kind,host,port,useTls,urlBase,username,password,label,downloadDir,remotePath,localPath,enabled,priority,removeOnImport}` |
+| GET/POST /settings/quality-profiles · PUT/DELETE /settings/quality-profiles/{id} | MANAGE_SETTINGS | `{id,name,mediaType,formats,cutoffFormat,minBitrateKbps,languages,minSizeMb,maxSizeMb,rejectAbridged,upgradeAllowed,isDefault}` |
+| GET/POST /settings/root-folders · DELETE /settings/root-folders/{id} | MANAGE_SETTINGS | `{id,path,mediaType,isDefault,freeSpace,accessible}` |
+| GET /settings/filesystem?path= | MANAGE_SETTINGS | → `{path, parent, directories:[{name,path}]}` |
+| GET /settings/jobs · POST /settings/jobs/{name}/run | MANAGE_SETTINGS | `jobs.Status[]` (camelCase) |
+
+Media status in `BookDTO`: files on disk → `available`; downloading, or
+monitored and missing → `processing`; otherwise the latest request decides
+(`pending`, `declined`, else `unknown`).
+
+Secrets (API keys, passwords) are returned masked as `"********"`; a PUT
+carrying the mask keeps the stored value.
+
+Everything else under `/` serves the SPA (`index.html` fallback for client
+routes; hashed assets with long cache headers). `URLBase` prefixes everything.
+
+## 7. Authentication flow
+
+1. SPA calls `POST /auth/plex/pin`, opens `authUrl` in a popup.
+2. SPA polls `POST /auth/plex/pin/{id}/check` every 1.5 s (up to 5 min).
+3. Backend resolves the token → plex user. Rules:
+   - no users yet → create **owner** with `PermAdmin`, store their Plex token (used for server listing / user import);
+   - existing user (by `plex_id`) → refresh profile + token, log in;
+   - unknown user → allowed only if `general.newPlexUserAccess` and the
+     configured `plex.machineId` is set and `HasServerAccess` is true; created
+     with `general.defaultPermissions`;
+   - otherwise 403 "Access denied: your Plex account doesn't have access to this server".
+4. Session: random 32 bytes, cookie `bookarr_session` (HttpOnly, SameSite=Lax,
+   Secure when request is TLS / `X-Forwarded-Proto: https`), 30 days; DB stores sha256.
+
+## 8. Acquisition lifecycle
+
+```
+request (pending) ──approve──▶ library.AddBook (book_media monitored, status missing)
+        │                                 │ searchOnApprove
+        ▼                                 ▼
+  auto-approve perms              acquisition.AutoSearch
+                                          │ best accepted release (score, seeders)
+                                          ▼
+                     downloadclient.Add (label "bookarr") ─▶ downloads row (queued), media status downloading
+                                          │ job "queue" every 30 s
+                                          ▼
+                     client says completed → map remotePath→localPath → library.ImportDownload
+                                          │
+                                          ▼
+                     media_files rows, media status available, requests → available, history "imported"
+```
+Failures: client error/stalled → download `failed`, release blocklisted,
+`retryFailed` triggers another AutoSearch; import failure → `importBlocked`
+with error shown in the Activity queue. Upgrades: when a media is available but
+its best file format is below `cutoffFormat` and `upgradeAllowed`, the missing
+search also considers it.
+
+## 9. Frontend design (Seerr look, Bookarr content)
+
+Reproduce Seerr's visual language — do not copy Shelfarr UI.
+
+- **Palette**: page `bg-gray-900`, surfaces `bg-gray-800`, borders `border-gray-700`, text `text-gray-100/300/400`; accent indigo (`indigo-500/600`) with `from-indigo-600 to-purple-600` gradients for active nav and primary emphasis. Font: Inter (self-hosted via `@fontsource-variable/inter`).
+- **Shell**: fixed left sidebar (`w-64`, `bg-gray-800`, logo top, nav: Discover, Search, Library, Requests; admin group: Activity, Users, Settings; active item gradient pill with icon). Top bar: full-width rounded-full search input (`bg-gray-900/80 border-gray-600`, magnifier icon), user avatar menu on the right. Mobile: sidebar collapses into a slide-over plus a bottom tab bar.
+- **Cards** (`BookCard`): 2:3 cover, `rounded-xl`, `ring-1 ring-gray-700`, hover `scale-105 ring-gray-500` with a dark gradient overlay showing title, author, year and a short description. Top-left pills for content types: `EBOOK` (`bg-sky-600/80`) and `AUDIO` (`bg-purple-600/80`) — each shown only when that media type exists/is relevant. Top-right status dot: green check (available), indigo clock (processing), yellow (pending). Missing covers: gradient placeholder with title text.
+- **Sliders**: section header (`text-xl font-bold`, link arrow "See all"), horizontal scroll row of cards with snap; skeleton shimmer cards while loading.
+- **Book page**: blurred cover backdrop (`blur-2xl opacity-30`) with `bg-gradient-to-b from-gray-900/60 to-gray-900`, cover on the left (`w-44 rounded-lg shadow-2xl`), status badges row, title `text-4xl font-bold`, author links, metadata line (year · pages · language · series). Two side-by-side **content panels** — *Ebook* and *Audiobook* — each with status badge, format/size/narrator/duration facts, and the action for that media type: **Request**, **Pending**, **Processing (n%)**, or **Download** (file list with per-file download, plus "Download all" for multi-file audiobooks). Admins additionally get Manage (monitor toggle, profile, interactive search, automatic search, files, history, delete).
+- **Badges**: `rounded-full px-2.5 py-0.5 text-xs font-medium` — Available `bg-green-500/80`, Processing/Approved `bg-indigo-500/80`, Pending `bg-yellow-500/80`, Declined/Failed `bg-red-600/80`, Unknown `bg-gray-600`.
+- **Request modal** (Headless UI Dialog, `bg-gray-800 rounded-xl`): book header, checkbox rows for Ebook / Audiobook (disabled with status when already requested/available), primary button "Request".
+- **Requests page**: filter dropdown + sort; each request is a wide card with the cover backdrop at low opacity, title, media-type pill, status badge, requested-by avatar/date, admin Approve (green) / Decline (red) buttons.
+- **Settings**: horizontal tab bar with indigo underline; forms use Seerr's two-column rows (label + description left, control right) and a sticky save button. Service cards (indexers, clients) are tiles with name, kind, enabled toggle, Test/Edit/Delete; add/edit in modals.
+- **Login**: centered `bg-gray-800/50` card over a blurred collage of covers, Bookarr logo, single "Sign in with Plex" button (`bg-[#e5a00d] text-gray-900`).
+- **Toasts** for success/error (top-right, auto-dismiss). Language selector on the search page (default from settings, "All languages" option).
+
+## 10. Environment configuration (Sonarr/Radarr style)
+
+Every variable is `BOOKARR__<SECTION>__<KEY>` (double underscores, upper case).
+Every variable may instead be given as `<NAME>_FILE` pointing at a file (Docker /
+Kubernetes secrets); setting both is a startup error. Unknown `BOOKARR__*`
+variables log a warning at boot. Booleans accept `true/false/1/0/yes/no`; lists
+are comma separated.
+
+### 10.1 Process
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOOKARR__SERVER__PORT` | `8789` | HTTP port |
+| `BOOKARR__SERVER__BINDADDRESS` | `*` | listen address (`*` = all) |
+| `BOOKARR__SERVER__URLBASE` | `` | reverse-proxy sub path, e.g. `/bookarr` |
+| `BOOKARR__APP__CONFIGDIR` | `./config` (image: `/config`) | database + calibre cache |
+| `BOOKARR__APP__DEV` | `false` | dev CORS for the Vite server |
+| `BOOKARR__LOG__LEVEL` | `info` | `debug/info/warn/error` |
+| `BOOKARR__LOG__FORMAT` | `text` | `text/json` |
+| `BOOKARR__AUTH__APIKEY` | generated | fixed API key (32+ chars); overrides the stored one, regenerate disabled |
+| `PUID` / `PGID` | `1000` / `1000` | container user/group (linuxserver convention; ignored when the container is started as non-root) |
+| `UMASK` | `002` | container umask |
+| `TZ` | `UTC` | time zone |
+
+### 10.2 Settings overrides
+
+`BOOKARR__<SECTION>__<FIELD>` overrides one field of a settings section (§5)
+where SECTION ∈ `GENERAL, PLEX, MEDIAMANAGEMENT, METADATA, ACQUISITION,
+CONVERSION, PROWLARR` and FIELD is the JSON field name upper-cased, e.g.
+`BOOKARR__METADATA__HARDCOVERAPIKEY`, `BOOKARR__GENERAL__LANGUAGES=en,de`,
+`BOOKARR__PROWLARR__URL`, `BOOKARR__PROWLARR__APIKEY`. Overrides are applied
+whenever the section is read (never written to the DB). Settings GET responses
+add `"envManaged": ["hardcoverApiKey", ...]` (JSON field names); PUT keeps the
+env value for those fields, and the UI renders them read-only with the hint
+"Set by BOOKARR__METADATA__HARDCOVERAPIKEY".
+
+### 10.3 Provisioned rows (`managed_by = 'env'`)
+
+Reconciled at every startup; shown in the UI with an "Environment" badge and
+read-only (only `enabled` may be toggled for clients).
+
+| Variables | Effect |
+|---|---|
+| `BOOKARR__ROOTFOLDERS__EBOOK`, `BOOKARR__ROOTFOLDERS__AUDIOBOOK` | ensure a root folder at that absolute path (created on disk if missing); becomes the default for its media type when none is default; an env root folder whose variable was removed becomes user-managed (never deleted). |
+| `BOOKARR__DOWNLOADCLIENTS__<ID>__KIND` (transmission\|qbittorrent\|sabnzbd; presence enables block `<ID>`, `[A-Z0-9]+`, e.g. `TRANSMISSION`, `SABNZBD`), `__NAME` (default by kind: "Transmission"/"qBittorrent"/"SABnzbd"), `__HOST`, `__PORT` (9091/8080/8080), `__USETLS`, `__URLBASE`, `__USERNAME`, `__PASSWORD`, `__APIKEY` (SABnzbd), `__LABEL` (label/category, `bookarr`), `__DOWNLOADDIR`, `__REMOTEPATH`, `__LOCALPATH`, `__PRIORITY` (1), `__REMOVEONIMPORT` (false) | upsert one env-managed client per `<ID>` (keyed by `download_clients.env_key` = `<ID>`); env clients whose `<ID>` disappeared are deleted. Replaces the old single `BOOKARR__DOWNLOADCLIENT__*` block. API JSON exposes `managedBy: "env"` and `envKey`. |
+
+## 11. Prowlarr sync (`internal/prowlarrsync`)
+
+- Settings section `prowlarr` (§5 style): `{ "url": "", "apiKey": "", "syncEnabled": true, "syncIntervalMinutes": 60, "tags": [], "includeUsenet": true }`.
+- Prowlarr API: `GET {url}/api/v1/system/status` (test, returns version), `GET {url}/api/v1/indexer` (id, name, enable, protocol, privacy, tags[ids], capabilities.categories[{id, subCategories[{id}]}]), `GET {url}/api/v1/tag` (id → label). Header `X-Api-Key`.
+- Eligible = enabled in Prowlarr, protocol torrent (or usenet when `includeUsenet`, default true; synced as `newznab`), has a book category (7000–7999 or 3030 incl. subcategories), and, when `tags` is non-empty, carries one of those tag labels.
+- Sync upserts each eligible indexer as `indexers{kind: torznab, name: "<Prowlarr name> (Prowlarr)", base_url: "{url}/{id}/", api_key: prowlarr apiKey, categories: the indexer's book categories, managed_by: prowlarr, prowlarr_id: id}`; preserves the Bookarr-side `enabled` and `priority` of existing rows; deletes managed rows whose Prowlarr indexer disappeared or became ineligible. History is not affected.
+- Job `prowlarr` "Prowlarr indexer sync", interval `syncIntervalMinutes`, runs `Service.Job` (sync only when `syncEnabled`). Saving the section triggers a sync and updates the job interval.
+- HTTP (MANAGE_SETTINGS):
+  - `GET /settings/prowlarr` → section (apiKey masked) + `envManaged`, `PUT` same (mask keeps stored key).
+  - `POST /settings/prowlarr/test` `{url, apiKey}` (masked key → stored) → `{version}` or 400 `{error}`.
+  - `GET /settings/prowlarr/indexers` → `RemoteIndexer[]`.
+  - `POST /settings/prowlarr/sync` → `Result` (`{added, updated, removed, skipped}`).
+- Indexer JSON (`/settings/indexers`) gains `managedBy` ("" | "prowlarr") and `prowlarrId`; managed indexers accept PUT changes to `enabled` and `priority` only (other fields 409 "Managed by Prowlarr"), DELETE → 409. Download clients and root folders gain `managedBy` ("" | "env") with the §10.3 rules.
+
+## 12. Authentication methods (Plex, local, OIDC SSO)
+
+Supersedes the Plex-only parts of §7 where they conflict.
+
+### 12.1 Configuration (process env, §10 rules incl. `_FILE`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOOKARR__AUTH__METHOD` | `plex` | default login flow shown first: `plex` \| `local` \| `oidc` |
+| `BOOKARR__AUTH__METHODS` | METHOD, plus `oidc` when OIDC is configured | comma list of enabled methods; must contain METHOD |
+| `BOOKARR__OIDC__ISSUER` | `` | issuer URL; OIDC is "configured" when ISSUER and CLIENTID are set |
+| `BOOKARR__OIDC__CLIENTID` / `__CLIENTSECRET` | `` | confidential client credentials (secret usually via `_FILE`) |
+| `BOOKARR__OIDC__SCOPES` | `openid profile email` | space or comma separated |
+| `BOOKARR__OIDC__PROVIDERNAME` | `SSO` | button label ("Sign in with Authentik") |
+| `BOOKARR__OIDC__AUTOREDIRECT` | `false` | when METHOD=oidc, the login page redirects straight to the IdP |
+| `BOOKARR__OIDC__REDIRECTURL` | `` | override; default `<origin><urlBase>/api/v1/auth/oidc/callback` (origin from `general.applicationUrl` when set, else the request incl. `X-Forwarded-Proto/Host`) |
+| `BOOKARR__OIDC__AUTOCREATEUSERS` | `true` | create unknown users with `general.defaultPermissions`; while no users exist, the first sign-in that passes the group check creates the owner even when `false` |
+| `BOOKARR__OIDC__LINKBYEMAIL` | `false` | link an unknown subject to an existing user with the same verified email |
+| `BOOKARR__OIDC__GROUPSCLAIM` | `groups` | claim holding group names |
+| `BOOKARR__OIDC__ADMINGROUPS` | `` | members get PermAdmin on every login |
+| `BOOKARR__OIDC__ALLOWEDGROUPS` | `` | when set, only members may sign in |
+
+Config struct additions: `Auth struct{ Method string; Methods []string }`, `OIDC struct{ Issuer, ClientID, ClientSecret, ProviderName, RedirectURL, GroupsClaim string; Scopes, AdminGroups, AllowedGroups []string; AutoRedirect, AutoCreateUsers, LinkByEmail bool }` + `func (c Config) MethodEnabled(m string) bool`. Startup error when METHOD=oidc and OIDC isn't configured, or METHODS lacks METHOD.
+
+### 12.2 Users
+
+`users.auth_provider` ∈ `plex|local|oidc` (store constants `ProviderPlex/Local/OIDC`); `plex_id` and `oidc_subject` are nullable unique; local users have `password_hash` and a case-insensitively unique username. Passwords: PBKDF2-HMAC-SHA256 (stdlib `crypto/pbkdf2`), 600 000 iterations, 16-byte salt, encoded `pbkdf2-sha256$<iter>$<b64 salt>$<b64 key>`, constant-time compare; minimum length 8, maximum 256. `UserDTO.authProvider` exposes the provider. The first user ever created by any method becomes the owner with PermAdmin.
+
+### 12.3 Flows
+
+- **Status**: `GET /status` adds `auth: {method, methods, oidcProviderName, oidcAutoRedirect, setupRequired}`; `setupRequired` = no users exist AND METHOD = `local`.
+- **Onboarding (local)**: SPA shows `/setup` while `setupRequired`; `POST /auth/setup {username, email?, password}` creates the owner (only while no users exist and `local` is enabled, else 403; concurrent calls: exactly one wins, others 409) → `UserDTO` + session cookie.
+- **Plex / OIDC default**: no onboarding; the first successful sign-in becomes the owner ("waiting for the administrator to sign in" message on the login page when `initialized=false`).
+- **Local login**: `POST /auth/local {username, password}` → `UserDTO` + cookie; 401 "Invalid username or password" (same for unknown user, wrong password, non-local user); 5 failures per username+IP in 15 min → 429 with Retry-After. 404 when `local` is disabled.
+- **OIDC**: `GET /auth/oidc/login?next=/path` → 302 to the IdP authorization endpoint (discovery `<issuer>/.well-known/openid-configuration`, cached 1 h) with `state`, `nonce`, PKCE S256; state/nonce/verifier/next kept server-side (bounded map ≤ 1000, 10 min) keyed by state and bound to an HttpOnly SameSite=Lax cookie `bookarr_oidc`. `GET /auth/oidc/callback?code&state` → code exchange (client_secret_post, falling back to basic when the provider requires it) → ID token signature verified against JWKS (RS256/RS384/RS512/ES256/ES384/PS256, keys cached, refetch on unknown kid) and claims checked (iss, aud contains client id, azp, exp/iat with 2 min skew, nonce) → user mapping (subject `<issuer>|<sub>` → link by email if enabled → auto-create if enabled, username from `preferred_username`/`name`/`email`, avatar from `picture`) → group checks → session cookie → 302 to `next` (relative paths only). Any failure → 302 `<urlBase>/login?error=<short message>`. 404 when `oidc` is disabled.
+- **Plex**: existing endpoints; 404 when `plex` is disabled.
+- **User management** (MANAGE_USERS): `POST /users {username, email?, password, permissions}` creates a local user (404 when local disabled); `PUT /users/{id}/password {password}` resets a local user's password (owner's only by the owner); `POST /auth/me/password {currentPassword, newPassword}` for the signed-in local user (other sessions of that user are revoked). Changing a password revokes the user's other sessions.
+
+## 13. Usenet (SABnzbd)
+
+- `downloadclient` kind `sabnzbd`: `Config` gains `APIKey`; `AddRequest` gains `NZB []byte` and `Name string` (job name, default release title); `func Protocol(kind string) string` returns `"torrent"` (transmission, qbittorrent) or `"usenet"` (sabnzbd); `func FetchNZB(ctx, hc, url) ([]byte, error)` (≤ 5 redirects, 20 MiB cap, must parse as NZB XML; errors show only the host).
+- SABnzbd API `{scheme}://{host}:{port}{urlBase}/api?output=json&apikey=…`: test `mode=queue&limit=1` (error "API Key Incorrect" → "invalid SABnzbd API key") + `mode=version`; ensure category = `Label` (`bookarr`) exists via `mode=get_cats`, creating it with `mode=set_config&section=categories&keyword=<label>` when missing (warn and continue on failure); add via `mode=addfile` multipart (`name` file part, `cat`, `nzbname`, `priority=-100` default, `pp=3`), id = first `nzo_ids` entry; `Items` = `mode=queue` slots + `mode=history` slots with `category=<label>` (limit 200); `Lookup(id)` searches both without category filter; `Remove(id, deleteData)` deletes from queue or history (`del_files=1` when deleteData).
+- Status mapping: queue `Queued/Grabbing/Fetching/Propagating` → queued, `Paused` → paused, `Downloading` → downloading (progress = percentage/100); history `Completed` → completed (`ContentPath` = `storage`, progress 1), `Failed` → error (`fail_message`), any post-processing state (`Extracting/Verifying/Repairing/Moving/Running/QuickCheck`) → downloading with progress 1 but not done.
+- Acquisition: releases are sent to the enabled client of their protocol with the lowest priority value; a usenet release is rejected with "no usenet download client configured" only when no enabled sabnzbd client exists; seeders rules apply to torrents only. Usenet grab: `FetchNZB(release.DownloadURL)` then `Add{NZB, Name}`. Queue/import/remote-path mapping identical to torrents; `removeOnImport` on a usenet client removes the job from SABnzbd history after a successful import (SABnzbd keeps the completed files; clean them with SABnzbd's own settings or scripts).
+- Prowlarr sync: `includeUsenet` defaults to `true`; usenet indexers are synced as `newznab` kind with base `{url}/{id}/`.
+- Download client JSON gains `apiKey` (masked like `password`); kind validation accepts `sabnzbd`.

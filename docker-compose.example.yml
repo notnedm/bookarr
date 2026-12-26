@@ -1,0 +1,153 @@
+# Bookarr + Prowlarr + Transmission, with SABnzbd for usenet as an option.
+#
+# Single-mount layout (TRaSH guides style): every container that touches files
+# sees the same host directory at the same path, /data:
+#
+#   /data
+#   |-- torrents           Transmission downloads here
+#   |-- usenet             SABnzbd downloads here
+#   `-- media
+#       |-- ebooks         Bookarr ebook root folder
+#       `-- audiobooks     Bookarr audiobook root folder
+#
+# Downloads and library are then one filesystem inside one mount, so Bookarr can
+# hardlink on import: instant, no extra disk space, and the torrent keeps
+# seeding. Separate mounts such as /downloads and /books break hardlinks and
+# Bookarr falls back to copying.
+#
+# Create the directories first, owned by PUID:PGID:
+#   mkdir -p data/stack/torrents data/stack/usenet data/stack/media/ebooks data/stack/media/audiobooks
+#
+# Prowlarr API key (only known after Prowlarr has started once):
+#   1. docker compose up -d
+#   2. copy the key from Prowlarr, Settings > General
+#   3. mkdir -p secrets && printf '%s' 'YOUR_KEY' > secrets/prowlarr_apikey
+#      (the file must be readable by PUID)
+#   4. uncomment the lines marked "Prowlarr secret" and run docker compose up -d
+# Alternatively enter the URL and key in Bookarr, Settings > Prowlarr.
+#
+# Usenet (optional):
+#   1. docker compose --profile usenet up -d
+#   2. in SABnzbd (port 8080), add your server and set the download folders to
+#      /data/usenet/incomplete and /data/usenet/complete
+#   3. copy the API key from Config > General and run
+#      mkdir -p secrets && printf '%s' 'YOUR_KEY' > secrets/sabnzbd_apikey
+#   4. uncomment the lines marked "SABnzbd secret" and run step 1 again
+
+services:
+  bookarr:
+    # Pin a version (ghcr.io/notnedm/bookarr:X.Y.Z) so that Renovate can offer
+    # updates. Use the X.Y.Z-calibre tag for EPUB to Kindle conversion.
+    image: ghcr.io/notnedm/bookarr:latest
+    container_name: bookarr
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      UMASK: "002"
+      TZ: ${TZ:-UTC}
+
+      # Sign-in: Plex by default, nothing to set.
+      # Local accounts (an onboarding page creates the admin):
+      # BOOKARR__AUTH__METHOD: local
+      # OpenID Connect (redirect URI https://<host>/api/v1/auth/oidc/callback).
+      # Put the client secret in secrets/oidc_client_secret and also uncomment
+      # the lines marked "OIDC secret".
+      # BOOKARR__AUTH__METHOD: oidc
+      # BOOKARR__OIDC__ISSUER: https://auth.example.com
+      # BOOKARR__OIDC__CLIENTID: bookarr
+      # BOOKARR__OIDC__CLIENTSECRET_FILE: /run/secrets/oidc_client_secret
+      # BOOKARR__OIDC__PROVIDERNAME: Authentik
+      # BOOKARR__OIDC__ADMINGROUPS: bookarr-admins
+
+      # Prowlarr secret
+      # BOOKARR__PROWLARR__URL: http://prowlarr:9696
+      # BOOKARR__PROWLARR__APIKEY_FILE: /run/secrets/prowlarr_apikey
+
+      BOOKARR__ROOTFOLDERS__EBOOK: /data/media/ebooks
+      BOOKARR__ROOTFOLDERS__AUDIOBOOK: /data/media/audiobooks
+
+      BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__KIND: transmission
+      BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__HOST: transmission
+      BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__PORT: "9091"
+      BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__LABEL: bookarr
+      BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__DOWNLOADDIR: /data/torrents
+      # If Transmission requires a login:
+      # BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__USERNAME: transmission
+      # BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__PASSWORD_FILE: /run/secrets/transmission_password
+
+      # SABnzbd secret
+      # BOOKARR__DOWNLOADCLIENTS__SABNZBD__KIND: sabnzbd
+      # BOOKARR__DOWNLOADCLIENTS__SABNZBD__HOST: sabnzbd
+      # BOOKARR__DOWNLOADCLIENTS__SABNZBD__PORT: "8080"
+      # BOOKARR__DOWNLOADCLIENTS__SABNZBD__LABEL: bookarr
+      # BOOKARR__DOWNLOADCLIENTS__SABNZBD__APIKEY_FILE: /run/secrets/sabnzbd_apikey
+    # secrets:               # Prowlarr secret, OIDC secret, SABnzbd secret
+    #   - prowlarr_apikey    # Prowlarr secret
+    #   - oidc_client_secret # OIDC secret
+    #   - sabnzbd_apikey     # SABnzbd secret
+    volumes:
+      - ${CONFIG_ROOT:-./data/config}/bookarr:/config
+      - ${DATA_ROOT:-./data/stack}:/data
+    ports:
+      - "8789:8789"
+    restart: unless-stopped
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      UMASK: "002"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${CONFIG_ROOT:-./data/config}/prowlarr:/config
+    ports:
+      - "9696:9696"
+    restart: unless-stopped
+
+  transmission:
+    image: lscr.io/linuxserver/transmission:latest
+    container_name: transmission
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      UMASK: "002"
+      TZ: ${TZ:-UTC}
+      # Optional RPC login; give Bookarr the same credentials.
+      # USER: transmission
+      # PASS: change-me
+    volumes:
+      - ${CONFIG_ROOT:-./data/config}/transmission:/config
+      - ${DATA_ROOT:-./data/stack}:/data
+    ports:
+      - "9091:9091"
+      - "51413:51413"
+      - "51413:51413/udp"
+    restart: unless-stopped
+
+  sabnzbd:
+    image: lscr.io/linuxserver/sabnzbd:latest
+    container_name: sabnzbd
+    # SABnzbd accepts API requests addressed to its own host name.
+    hostname: sabnzbd
+    profiles: [usenet]
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      UMASK: "002"
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${CONFIG_ROOT:-./data/config}/sabnzbd:/config
+      - ${DATA_ROOT:-./data/stack}:/data
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+# secrets:                               # Prowlarr secret, OIDC secret, SABnzbd secret
+#   prowlarr_apikey:                     # Prowlarr secret
+#     file: ./secrets/prowlarr_apikey    # Prowlarr secret
+#   oidc_client_secret:                  # OIDC secret
+#     file: ./secrets/oidc_client_secret # OIDC secret
+#   sabnzbd_apikey:                      # SABnzbd secret
+#     file: ./secrets/sabnzbd_apikey     # SABnzbd secret

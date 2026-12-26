@@ -1,0 +1,31 @@
+[
+  {
+    "guid": "https://tracker.example/t/1",
+    "title": "Andy Weir - Project Hail Mary (2021) [EPUB]",
+    "size": 2097152,
+    "indexer": "ExampleTracker",
+    "indexerId": 7,
+    "downloadUrl": "http://prowlarr:9696/7/download?apikey=k&link=abc",
+    "infoUrl": "https://tracker.example/t/1",
+    "seeders": 42,
+    "leechers": 3,
+    "protocol": "torrent",
+    "publishDate": "2021-05-04T12:00:00Z",
+    "categories": [{"id": 7000, "name": "Books"}, {"id": 7020, "name": "Books/EBook"}]
+  },
+  {
+    "guid": "magnet-only",
+    "title": "Project Hail Mary M4B",
+    "size": 500000000,
+    "indexer": "Other",
+    "downloadUrl": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+    "seeders": 1,
+    "protocol": "torrent",
+    "publishDate": "2022-01-01T00:00:00Z"
+  },
+  {
+    "guid": "ungrabbable",
+    "title": "No download link",
+    "protocol": "torrent"
+  }
+]

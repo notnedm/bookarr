@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<caps>
+  <server title="Test"/>
+  <searching>
+    <search available="yes" supportedParams="q"/>
+    <book-search available="yes" supportedParams="q,author,title"/>
+  </searching>
+</caps>

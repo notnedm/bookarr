@@ -1,0 +1,451 @@
+// Mirrors internal/model/model.go. Timestamps are RFC 3339 strings.
+
+export type MediaType = 'ebook' | 'audiobook'
+
+export const MEDIA_TYPES: readonly MediaType[] = ['ebook', 'audiobook']
+
+export const MEDIA_LABELS: Record<MediaType, string> = { ebook: 'Ebook', audiobook: 'Audiobook' }
+
+export type Protocol = 'torrent' | 'usenet'
+
+export interface AuthorRef {
+  foreignId?: string
+  name: string
+}
+
+export interface AudiobookInfo {
+  asin?: string
+  narrators: string[] | null
+  durationSeconds?: number
+  coverUrl?: string
+  publisher?: string
+  releaseDate?: string
+  language?: string
+  abridged?: boolean
+}
+
+export interface Work {
+  foreignId: string
+  title: string
+  subtitle?: string
+  description?: string
+  authors: AuthorRef[] | null
+  coverUrl?: string
+  language?: string
+  publishedDate?: string
+  publisher?: string
+  pageCount?: number
+  series?: string
+  seriesPosition?: string
+  isbn10?: string
+  isbn13?: string
+  genres?: string[]
+  rating?: number
+  ratingCount?: number
+  openLibraryId?: string
+  googleId?: string
+  hardcoverId?: string
+  audiobook?: AudiobookInfo
+}
+
+export interface AuthorDetail {
+  foreignId: string
+  name: string
+  bio?: string
+  imageUrl?: string
+  birthDate?: string
+  deathDate?: string
+  works: BookDTO[]
+}
+
+export interface Release {
+  guid: string
+  title: string
+  indexer: string
+  indexerId: number
+  downloadUrl?: string
+  magnetUrl?: string
+  infoUrl?: string
+  size: number
+  seeders: number
+  leechers: number
+  protocol: Protocol
+  publishDate: string
+  categories?: number[]
+}
+
+export const Permission = {
+  Admin: 1,
+  ManageSettings: 2,
+  ManageUsers: 4,
+  ManageRequests: 8,
+  Request: 16,
+  AutoApprove: 32,
+  Download: 64,
+  ManageLibrary: 128,
+} as const
+
+/** Reports whether the user holds perm; admin implies every permission. */
+export function hasPermission(user: Pick<UserDTO, 'permissions'>, perm: number): boolean {
+  return (user.permissions & Permission.Admin) !== 0 || (user.permissions & perm) === perm
+}
+
+export type MediaStatus = 'unknown' | 'pending' | 'processing' | 'available' | 'declined'
+
+export interface MediaFileDTO {
+  id: number
+  name: string
+  relativePath: string
+  size: number
+  format: string
+  bitrateKbps?: number
+  addedAt: string
+}
+
+export interface MediaInfoDTO {
+  mediaId?: number
+  status: MediaStatus
+  monitored: boolean
+  requestId?: number
+  downloadProgress?: number
+  qualityProfileId?: number
+  rootFolderId?: number
+  path?: string
+  sizeOnDisk?: number
+  files: MediaFileDTO[] | null
+  /** Ebooks with files only. */
+  kindle?: KindleInfo
+}
+
+export interface KindleInfo {
+  compatible: boolean
+  convertible: boolean
+  converting: boolean
+  /** Configured conversion target. */
+  format: string
+  error?: string
+}
+
+export interface BookDTO extends Work {
+  id?: number
+  media: Record<MediaType, MediaInfoDTO>
+  addedAt?: string
+}
+
+export type AuthMethod = 'plex' | 'local' | 'oidc'
+
+export interface AuthStatus {
+  /** Default sign-in method, shown first. */
+  method: AuthMethod
+  /** Enabled methods, including method. */
+  methods: AuthMethod[]
+  oidcProviderName: string
+  oidcAutoRedirect: boolean
+  /** No users exist and the default method is local: onboarding creates the owner. */
+  setupRequired: boolean
+}
+
+export interface UserDTO {
+  id: number
+  authProvider: AuthMethod
+  plexId?: number
+  username: string
+  email?: string
+  avatar?: string
+  permissions: number
+  isOwner: boolean
+  requestCount: number
+  createdAt: string
+}
+
+export type RequestStatus = 'pending' | 'approved' | 'declined' | 'available' | 'failed'
+
+export interface RequestDTO {
+  id: number
+  mediaType: MediaType
+  status: RequestStatus
+  note?: string
+  book: BookDTO
+  requestedBy: UserDTO
+  modifiedBy?: UserDTO
+  createdAt: string
+  updatedAt: string
+}
+
+export type DownloadStatus =
+  | 'queued'
+  | 'downloading'
+  | 'paused'
+  | 'completed'
+  | 'importing'
+  | 'imported'
+  | 'failed'
+  | 'importBlocked'
+
+export interface DownloadDTO {
+  id: number
+  bookId: number
+  mediaId: number
+  mediaType: MediaType
+  bookTitle: string
+  coverUrl?: string
+  title: string
+  indexer: string
+  downloadClient: string
+  protocol: Protocol
+  size: number
+  status: DownloadStatus
+  progress: number
+  etaSeconds?: number
+  error?: string
+  addedAt: string
+}
+
+export interface ReleaseDTO extends Release {
+  format?: string
+  bitrateKbps?: number
+  languages: string[] | null
+  accepted: boolean
+  rejections: string[] | null
+  score: number
+}
+
+export interface HistoryDTO {
+  id: number
+  bookId?: number
+  bookTitle?: string
+  mediaType?: MediaType
+  event: string
+  sourceTitle?: string
+  data?: Record<string, unknown>
+  user?: UserDTO
+  createdAt: string
+}
+
+export interface Page<T> {
+  results: T[]
+  total: number
+}
+
+export interface StatusResponse {
+  version: string
+  initialized: boolean
+  appTitle: string
+  plexConfigured: boolean
+  languages?: string[]
+  auth: AuthStatus
+}
+
+export interface RequestCounts {
+  pending: number
+  approved: number
+  available: number
+  declined: number
+  failed: number
+  total: number
+}
+
+// --- Admin --------------------------------------------------------------
+
+/** Settings sections list the fields fixed by BOOKARR__<SECTION>__<FIELD>. */
+export interface EnvManaged {
+  /** Read only: present on GET. */
+  envManaged?: string[]
+}
+
+export interface GeneralSettings extends EnvManaged {
+  appTitle: string
+  applicationUrl: string
+  languages: string[]
+  defaultPermissions: number
+  newPlexUserAccess: boolean
+  hideAvailable: boolean
+  /** Read only: present on GET. */
+  apiKey?: string
+  /** Read only: the API key is fixed by BOOKARR__AUTH__APIKEY. */
+  apiKeyEnvManaged?: boolean
+}
+
+export interface MediaManagementSettings extends EnvManaged {
+  ebookFolder: string
+  ebookFile: string
+  audiobookFolder: string
+  audiobookFile: string
+  importMode: 'hardlink' | 'copy' | 'move'
+  renameFiles: boolean
+  deleteEmptyFolders: boolean
+  fileChmod: string
+  folderChmod: string
+}
+
+export interface ConversionSettings extends EnvManaged {
+  enabled: boolean
+  ebookConvertPath: string
+  kindleFormat: 'azw3' | 'mobi'
+  /** Read only: present on GET, empty when calibre is not found. */
+  detectedPath?: string
+  version?: string
+}
+
+export interface MetadataSettings extends EnvManaged {
+  enableOpenLibrary: boolean
+  enableGoogleBooks: boolean
+  enableHardcover: boolean
+  enableAudible: boolean
+  googleBooksApiKey: string
+  hardcoverApiKey: string
+  audibleRegion: string
+}
+
+export interface AcquisitionSettings extends EnvManaged {
+  searchOnApprove: boolean
+  searchOnAdd: boolean
+  missingSearchHours: number
+  queuePollSeconds: number
+  minSeeders: number
+  retryFailed: boolean
+}
+
+export interface PlexSettings extends EnvManaged {
+  machineId: string
+  serverName: string
+}
+
+export interface ProwlarrSettings extends EnvManaged {
+  url: string
+  apiKey: string
+  syncEnabled: boolean
+  syncIntervalMinutes: number
+  /** Prowlarr tag labels; empty syncs every eligible indexer. */
+  tags: string[] | null
+  includeUsenet: boolean
+}
+
+/** One indexer as configured in Prowlarr, with its sync state. */
+export interface ProwlarrIndexer {
+  id: number
+  name: string
+  protocol: Protocol
+  privacy: 'public' | 'semiPrivate' | 'private'
+  enabled: boolean
+  tags: string[] | null
+  bookCategories: number[] | null
+  eligible: boolean
+  reason?: string
+  bookarrIndexerId?: number
+}
+
+export interface ProwlarrSyncResult {
+  added: number
+  updated: number
+  removed: number
+  skipped: number
+}
+
+export interface PlexServer {
+  name: string
+  machineId: string
+  owned: boolean
+}
+
+export interface Indexer {
+  id: number
+  name: string
+  kind: 'prowlarr' | 'torznab' | 'newznab'
+  baseUrl: string
+  apiKey: string
+  categories: number[] | null
+  enabled: boolean
+  priority: number
+  managedBy?: '' | 'prowlarr'
+  prowlarrId?: number
+}
+
+export interface DownloadClient {
+  id: number
+  name: string
+  kind: 'transmission' | 'qbittorrent' | 'sabnzbd'
+  host: string
+  port: number
+  useTls: boolean
+  urlBase: string
+  username: string
+  password: string
+  /** SABnzbd only; masked like password. */
+  apiKey: string
+  /** Torrent label, or SABnzbd category. */
+  label: string
+  downloadDir: string
+  remotePath: string
+  localPath: string
+  enabled: boolean
+  priority: number
+  removeOnImport: boolean
+  managedBy?: '' | 'env'
+  /** <ID> of the BOOKARR__DOWNLOADCLIENTS__<ID>__* block. */
+  envKey?: string
+}
+
+export interface QualityProfile {
+  id: number
+  name: string
+  mediaType: MediaType
+  formats: string[]
+  cutoffFormat: string
+  minBitrateKbps: number
+  languages: string[] | null
+  minSizeMb: number
+  maxSizeMb: number
+  rejectAbridged: boolean
+  upgradeAllowed: boolean
+  isDefault: boolean
+}
+
+export interface RootFolder {
+  id: number
+  path: string
+  mediaType: MediaType
+  isDefault: boolean
+  freeSpace: number
+  accessible: boolean
+  managedBy?: '' | 'env'
+}
+
+export interface DirectoryListing {
+  path: string
+  parent: string
+  directories: { name: string; path: string }[] | null
+}
+
+export interface JobStatus {
+  name: string
+  displayName: string
+  intervalSeconds: number
+  lastRun: string | null
+  nextRun: string | null
+  lastDurationMs: number
+  lastError: string
+  running: boolean
+}
+
+export interface UnmappedFolder {
+  path: string
+  name: string
+  mediaType: MediaType
+  files: number
+  size: number
+  guessTitle: string
+  guessAuthor: string
+}
+
+export interface BlocklistItem {
+  id: number
+  bookId: number
+  bookTitle: string
+  mediaId: number
+  mediaType?: MediaType
+  sourceTitle: string
+  indexer: string
+  reason: string
+  createdAt: string
+}

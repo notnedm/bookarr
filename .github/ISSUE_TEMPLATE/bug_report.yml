@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove API keys, passwords, tokens and private addresses from everything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Bookarr version
+      description: Shown in the UI and by GET /api/v1/status; include the image tag if you use Docker.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation
+      options:
+        - Docker (default image)
+        - Docker (calibre image)
+        - Kubernetes
+        - Release binary
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: services
+    attributes:
+      label: Related services
+      description: Prowlarr, download client and their versions, if relevant.
+      placeholder: Prowlarr 2.x, Transmission 4.x
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Set BOOKARR__LOG__LEVEL=debug to get more detail.
+      render: text

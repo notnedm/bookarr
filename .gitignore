@@ -1,0 +1,13 @@
+/data/
+internal/webui/static/dist/
+web/node_modules/
+web/dist/
+/bin/
+.omp/
+.env
+*.plain.yaml
+# Local runs and release builds (anchored: internal/config is source).
+/config/
+/dist/
+/secrets/
+.DS_Store

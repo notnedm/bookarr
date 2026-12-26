@@ -1,0 +1,102 @@
+import { ArrowDownTrayIcon, ExclamationCircleIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { api } from '../../../api/client'
+import { useQueue } from '../../../api/hooks'
+import type { DownloadDTO } from '../../../api/types'
+import { Loadable } from '../../../components/admin/Loadable'
+import { useAction } from '../../../components/admin/useAction'
+import { CoverImage } from '../../../components/book/CoverImage'
+import { MediaPill, ProtocolPill, StatusBadge } from '../../../components/ui/Badge'
+import { Button } from '../../../components/ui/Button'
+import { EmptyState, ProgressBar } from '../../../components/ui/feedback'
+import { Checkbox } from '../../../components/ui/form'
+import { formatBytes, formatDuration } from '../../../components/ui/format'
+import { ConfirmDialog } from '../../../components/ui/Modal'
+
+export function QueuePage() {
+  const { data, error } = useQueue()
+  const [removing, setRemoving] = useState<DownloadDTO>()
+  const [removeFromClient, setRemoveFromClient] = useState(true)
+  const [blocklist, setBlocklist] = useState(false)
+  const { busy, run } = useAction()
+
+  function ask(download: DownloadDTO) {
+    setRemoveFromClient(true)
+    setBlocklist(false)
+    setRemoving(download)
+  }
+
+  async function remove() {
+    if (!removing) return
+    const query = new URLSearchParams()
+    if (removeFromClient) query.set('removeFromClient', '1')
+    if (blocklist) query.set('blocklist', '1')
+    if (await run('remove', () => api.del(`queue/${removing.id}?${query}`), 'Removed from queue')) setRemoving(undefined)
+  }
+
+  return (
+    <Loadable data={data} error={error}>
+      {(queue) => (
+        <>
+          {queue.length === 0 ? (
+            <EmptyState icon={ArrowDownTrayIcon} title="Queue is empty" description="Active downloads show up here." />
+          ) : (
+            <ul className="space-y-3">
+              {queue.map((download) => (
+                <li key={download.id} className="flex gap-4 rounded-xl bg-gray-800 p-4 ring-1 ring-gray-700">
+                  <div className="aspect-[2/3] w-14 shrink-0 self-start overflow-hidden rounded-md">
+                    <CoverImage src={download.coverUrl} title={download.bookTitle} />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link to={`/library/book/${download.bookId}`} className="min-w-0 truncate font-bold text-white hover:underline">
+                        {download.bookTitle}
+                      </Link>
+                      <MediaPill type={download.mediaType} />
+                      <ProtocolPill protocol={download.protocol} />
+                      <StatusBadge status={download.status} />
+                      {download.error && (
+                        <span title={download.error} aria-label={download.error}>
+                          <ExclamationCircleIcon className="size-5 text-red-400" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm break-all text-gray-400">{download.title}</p>
+                    <ProgressBar value={download.progress} />
+                    <p className="text-xs text-gray-500">
+                      {Math.round(download.progress * 100)}% of {formatBytes(download.size)}
+                      {download.etaSeconds ? ` · ${formatDuration(download.etaSeconds)} left` : ''}
+                      {' · '}
+                      {download.downloadClient}
+                      {download.indexer && ` · ${download.indexer}`}
+                    </p>
+                    {download.error && <p className="text-xs break-words text-red-300">{download.error}</p>}
+                  </div>
+                  <Button variant="ghost" size="sm" className="self-start" aria-label={`Remove ${download.title}`} onClick={() => ask(download)}>
+                    <TrashIcon />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ConfirmDialog
+            open={!!removing}
+            title="Remove from queue"
+            confirmLabel="Remove"
+            loading={!!busy}
+            onClose={() => setRemoving(undefined)}
+            onConfirm={() => void remove()}
+            message={
+              <div className="space-y-3">
+                <p className="break-all">{removing?.title}</p>
+                <Checkbox label="Remove from download client" description="Also deletes the downloaded data." checked={removeFromClient} onChange={(e) => setRemoveFromClient(e.target.checked)} />
+                <Checkbox label="Blocklist release" description="Never grab this release again." checked={blocklist} onChange={(e) => setBlocklist(e.target.checked)} />
+              </div>
+            }
+          />
+        </>
+      )}
+    </Loadable>
+  )
+}
