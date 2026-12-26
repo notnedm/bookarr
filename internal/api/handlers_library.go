@@ -90,8 +90,8 @@ func (s *Server) writeBook(w http.ResponseWriter, r *http.Request, bookID int64)
 }
 
 // lookupWork fetches metadata for foreignID, answering 404 or 502 itself.
-func (s *Server) lookupWork(w http.ResponseWriter, r *http.Request, foreignID string) (*model.Work, bool) {
-	work, err := s.Metadata.Get(r.Context(), foreignID)
+func (s *Server) lookupWork(w http.ResponseWriter, r *http.Request, foreignID string, pins model.ProviderIDs) (*model.Work, bool) {
+	work, err := s.Metadata.GetPinned(r.Context(), foreignID, pins)
 	if errors.Is(err, metadata.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "book not found")
 		return nil, false
@@ -163,10 +163,11 @@ func (s *Server) handleLibraryList(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLibraryAdd(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ForeignID  string            `json:"foreignId"`
-		MediaTypes []model.MediaType `json:"mediaTypes"`
-		Monitored  bool              `json:"monitored"`
-		Search     bool              `json:"search"`
+		ForeignID   string            `json:"foreignId"`
+		ProviderIDs model.ProviderIDs `json:"providerIds"`
+		MediaTypes  []model.MediaType `json:"mediaTypes"`
+		Monitored   bool              `json:"monitored"`
+		Search      bool              `json:"search"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -188,7 +189,7 @@ func (s *Server) handleLibraryAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	work, ok := s.lookupWork(w, r, req.ForeignID)
+	work, ok := s.lookupWork(w, r, req.ForeignID, req.ProviderIDs)
 	if !ok {
 		return
 	}
@@ -444,7 +445,7 @@ func (s *Server) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "path, foreignId and mediaType are required")
 		return
 	}
-	work, ok := s.lookupWork(w, r, req.ForeignID)
+	work, ok := s.lookupWork(w, r, req.ForeignID, model.ProviderIDs{})
 	if !ok {
 		return
 	}

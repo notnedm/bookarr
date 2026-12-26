@@ -9,9 +9,11 @@ import (
 
 func TestSPA(t *testing.T) {
 	dist := fstest.MapFS{
-		"index.html":    {Data: []byte(`<head><base href="/" /></head>`)},
-		"assets/a-1.js": {Data: []byte("js")},
-		"favicon.svg":   {Data: []byte("<svg/>")},
+		"index.html":           {Data: []byte(`<head><base href="/" /></head>`)},
+		"assets/a-1.js":        {Data: []byte("js")},
+		"favicon.svg":          {Data: []byte("<svg/>")},
+		"sw.js":                {Data: []byte("self")},
+		"manifest.webmanifest": {Data: []byte("{}")},
 	}
 	h := newHandler(dist, "/bookarr")
 	get := func(path string) *httptest.ResponseRecorder {
@@ -33,6 +35,13 @@ func TestSPA(t *testing.T) {
 	}
 	if w := get("/favicon.svg"); w.Body.String() != "<svg/>" {
 		t.Errorf("favicon: %q", w.Body)
+	}
+	// A cached service worker would pin installed apps to an old release.
+	if w := get("/sw.js"); w.Body.String() != "self" || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("sw.js: %q %v", w.Body, w.Header())
+	}
+	if w := get("/manifest.webmanifest"); w.Header().Get("Content-Type") != "application/manifest+json" {
+		t.Errorf("manifest: %v", w.Header())
 	}
 
 	w := httptest.NewRecorder()

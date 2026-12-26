@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { setSeriesExclusions } from '../../api/bookHooks'
 import { api, errorMessage } from '../../api/client'
 import { revalidateAll } from '../../api/hooks'
-import { MEDIA_LABELS, MEDIA_TYPES, Permission, type BookDTO, type MediaType, type RequestDTO } from '../../api/types'
+import { MEDIA_LABELS, MEDIA_TYPES, Permission, type BookDTO, type MediaType, type ProviderIDs, type RequestDTO } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { StatusBadge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -14,6 +14,8 @@ import { isRequestable } from './util'
 
 export interface BatchItem {
   foreignId: string
+  /** Of the listed record, when the listing carries them. */
+  providerIds?: ProviderIDs
   title: string
   position?: string
   /** Unknown (treated as requestable) when the book's state couldn't be loaded. */
@@ -63,7 +65,8 @@ function BatchForm({ items, seriesForeignId, onClose }: Pick<BatchRequestModalPr
   const requestable = (item: BatchItem) => selected.some((type) => canRequest(item, type))
   const checked = (item: BatchItem) =>
     requestable(item) && (picked[item.foreignId] ?? (!seriesForeignId || (!item.excluded && isNumbered(item.position))))
-  const foreignIds = items.filter(checked).map((item) => item.foreignId)
+  const chosen = items.filter(checked)
+  const foreignIds = chosen.map((item) => item.foreignId)
   const rememberable = seriesForeignId && can(Permission.ManageLibrary) ? seriesForeignId : undefined
 
   /** Saves what was left unchecked as exclusions, and takes back checked ones. */
@@ -80,7 +83,12 @@ function BatchForm({ items, seriesForeignId, onClose }: Pick<BatchRequestModalPr
     setSubmitting(true)
     try {
       if (rememberable && remember) await saveExclusions(rememberable)
-      const created = await api.post<RequestDTO[]>('requests/batch', { foreignIds, mediaTypes: selected, kindle: kindle && ebook })
+      const created = await api.post<RequestDTO[]>('requests/batch', {
+        foreignIds,
+        providerIds: Object.fromEntries(chosen.map((item) => [item.foreignId, item.providerIds])),
+        mediaTypes: selected,
+        kindle: kindle && ebook,
+      })
       toast.success(created.length === 1 ? '1 request created' : `${created.length} requests created`)
       onClose()
     } catch (e) {

@@ -53,6 +53,13 @@ func newHandler(dist fs.FS, urlBase string) http.Handler {
 			if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() {
 				if asset {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					// Unhashed files (service worker, manifest, icons) must revalidate
+					// so a new release reaches installed apps.
+					w.Header().Set("Cache-Control", "no-cache")
+				}
+				if strings.HasSuffix(name, ".webmanifest") {
+					w.Header().Set("Content-Type", "application/manifest+json")
 				}
 				http.ServeFileFS(w, r, dist, name)
 				return

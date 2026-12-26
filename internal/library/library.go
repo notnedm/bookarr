@@ -165,7 +165,11 @@ func (s *Service) RefreshBook(ctx context.Context, bookID int64) error {
 	if err != nil {
 		return err
 	}
-	w, err := s.meta.Get(ctx, old.ForeignID)
+	pins := model.ProviderIDs{OpenLibraryID: old.OpenLibraryID, HardcoverID: old.HardcoverID, GoogleID: old.GoogleID}
+	if old.Audiobook != nil {
+		pins.ASIN = old.Audiobook.ASIN
+	}
+	w, err := s.meta.GetPinned(ctx, old.ForeignID, pins)
 	if err != nil {
 		return fmt.Errorf("library: refreshing %q: %w", old.Title, err)
 	}

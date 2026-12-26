@@ -237,6 +237,9 @@ type olWorkRecord struct {
 }
 
 type olEdition struct {
+	Title       string   `json:"title"`
+	Subtitle    string   `json:"subtitle"`
+	Physical    string   `json:"physical_format"`
 	ISBN13      []string `json:"isbn_13"`
 	ISBN10      []string `json:"isbn_10"`
 	Publishers  []string `json:"publishers"`
@@ -357,15 +360,33 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 		best         *olEdition
 		bestScore    = -1
 		earliest     string
+		// Which editions carry the work's title, to tell a translated one.
+		inEnglish, inOther bool
 	)
+	format := FormatOf(w.Title, w.Subtitle, w.Series)
 	for i := range editions.Entries {
 		e := &editions.Entries[i]
+		// Open Library files adaptations and omnibuses under the plain work;
+		// nothing of theirs belongs to it. A series statement only counts
+		// for adaptations: publishers name plain series "collections".
+		marker := FormatOf(e.Title, e.Subtitle+" "+e.Physical, "")
+		if marker == "" && FormatOf("", "", strings.Join(e.Series, " ")) == formatGraphic {
+			marker = formatGraphic
+		}
+		if marker != "" && marker != format {
+			continue
+		}
 		isbns = append(append(isbns, e.ISBN13...), e.ISBN10...)
 		var own []string
 		for _, l := range e.Languages {
 			own = append(own, normLang(l.Key))
 		}
 		langs = append(langs, own...)
+		if title := " " + normalize(e.Title) + " "; first(own) == "en" {
+			inEnglish = inEnglish || strings.Contains(title, " "+normalize(rec.Title)+" ")
+		} else if first(own) != "" {
+			inOther = inOther || title == " "+normalize(rec.Title)+" "
+		}
 		// Only numbered statements: unnumbered ones are often publisher series.
 		for _, label := range e.Series {
 			name, position := parseSeriesLabel(label)
@@ -403,6 +424,12 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 	w.Language = pickLanguage(langs, nil)
 	fill(&w.PublishedDate, earliest)
 	if best != nil {
+		// Translated works are filed under the original title; the English
+		// edition names the book.
+		if best.Title != "" && len(best.Languages) > 0 && normLang(best.Languages[0].Key) == "en" &&
+			(mostlyNonLatin(rec.Title) || inOther && !inEnglish) {
+			w.Title, w.Subtitle = best.Title, best.Subtitle
+		}
 		w.Publisher = first(best.Publishers)
 		w.PageCount = best.Pages
 		for _, raw := range append(append([]string{}, best.ISBN13...), best.ISBN10...) {
@@ -411,6 +438,8 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 			fill(&w.ISBN10, isbn10)
 		}
 	}
+	// Before matching, so other providers are asked for the book's own title.
+	cleanTitle(&w)
 	return newCandidate(srcOpenLibrary, w, isbns, langs), nil
 }
 

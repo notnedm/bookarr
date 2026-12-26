@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -37,6 +38,8 @@ type bookRefresh struct {
 func (s *Server) registerDiscoverRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/discover/trending", auth.RequireUser(s.handleTrending))
 	mux.HandleFunc("GET /api/v1/discover/subject/{subject}", auth.RequireUser(s.handleSubject))
+	mux.HandleFunc("GET /api/v1/discover/comics", auth.RequireUser(s.handleComics))
+	mux.HandleFunc("GET /api/v1/discover/series", auth.RequireUser(s.handleCuratedSeries))
 	mux.HandleFunc("GET /api/v1/discover/recently-added", auth.RequireUser(s.handleRecentlyAdded))
 	mux.HandleFunc("GET /api/v1/search", auth.RequireUser(s.handleSearch))
 	mux.HandleFunc("GET /api/v1/book/{foreignId}", auth.RequireUser(s.handleBook))
@@ -86,6 +89,29 @@ func (s *Server) handleSubject(w http.ResponseWriter, r *http.Request) {
 	s.discover(w, r, func(ctx context.Context, languages []string, page, limit int) ([]model.Work, error) {
 		return s.Metadata.Subject(ctx, r.PathValue("subject"), languages, page, limit)
 	})
+}
+
+func (s *Server) handleComics(w http.ResponseWriter, r *http.Request) {
+	tab := cmp.Or(r.URL.Query().Get("tab"), "graphic-novels")
+	s.discover(w, r, func(ctx context.Context, languages []string, page, limit int) ([]model.Work, error) {
+		return s.Metadata.Comics(ctx, tab, languages, page, limit)
+	})
+}
+
+func (s *Server) handleCuratedSeries(w http.ResponseWriter, r *http.Request) {
+	general, err := s.Store.General(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	list, err := s.Metadata.CuratedSeries(r.Context(), general.Languages)
+	if err != nil {
+		s.failUpstream(w, r, "Metadata lookup failed", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Results []metadata.Curated `json:"results"`
+	}{list})
 }
 
 func (s *Server) discover(w http.ResponseWriter, r *http.Request,

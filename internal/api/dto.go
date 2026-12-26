@@ -254,6 +254,14 @@ func workFromBook(b store.Book) model.Work {
 	})
 }
 
+// userRefDTO is userDTO for a user named inside another record (requester,
+// history actor): sign-in activity is only shown on the user pages.
+func userRefDTO(u store.User, ownerID int64) model.UserDTO {
+	dto := userDTO(u, ownerID)
+	dto.LastLoginAt, dto.LastSeenAt = nil, nil
+	return dto
+}
+
 // userDTO converts a user; the caller sets RequestCount when it needs it.
 func userDTO(u store.User, ownerID int64) model.UserDTO {
 	return model.UserDTO{
@@ -266,5 +274,7 @@ func userDTO(u store.User, ownerID int64) model.UserDTO {
 		Permissions:  u.Permissions,
 		IsOwner:      u.ID == ownerID,
 		CreatedAt:    u.CreatedAt,
+		LastLoginAt:  u.LastLoginAt,
+		LastSeenAt:   u.LastSeenAt,
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 var (
@@ -31,6 +32,20 @@ func normDate(s string) string {
 		}
 	}
 	return year.FindString(s)
+}
+
+// mostlyNonLatin reports whether most letters of s are of another script.
+func mostlyNonLatin(s string) bool {
+	balance := 0
+	for _, r := range s {
+		switch {
+		case unicode.Is(unicode.Latin, r):
+			balance--
+		case unicode.IsLetter(r):
+			balance++
+		}
+	}
+	return balance > 0
 }
 
 // textValue decodes Open Library text, either a string or {"value": string}.

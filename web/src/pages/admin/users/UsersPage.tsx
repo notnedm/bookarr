@@ -1,4 +1,4 @@
-import { KeyIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { ChevronDownIcon, ChevronUpIcon, ChevronUpDownIcon, KeyIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import useSWR from 'swr'
@@ -16,6 +16,16 @@ import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
 import { formatDate } from '../../../components/ui/format'
 import { Table, TBody, Td, Th, THead, Tr } from '../../../components/ui/Table'
+import { ActivityTime } from './ActivityTime'
+
+type SignInSort = 'descending' | 'ascending' | undefined
+
+/** Users who never signed in count as the oldest. */
+function bySignIn(users: UserDTO[], sort: SignInSort): UserDTO[] {
+  if (!sort) return users
+  const direction = sort === 'ascending' ? 1 : -1
+  return users.toSorted((a, b) => direction * (a.lastLoginAt ?? '').localeCompare(b.lastLoginAt ?? ''))
+}
 
 export function UsersPage() {
   const { data, error } = useSWR<UserDTO[]>('users')
@@ -23,9 +33,11 @@ export function UsersPage() {
   const [deleting, setDeleting] = useState<UserDTO>()
   const [resetting, setResetting] = useState<UserDTO>()
   const [creating, setCreating] = useState(false)
+  const [signInSort, setSignInSort] = useState<SignInSort>()
   const { user: me } = useAuth()
   const localEnabled = useAuthMethodEnabled('local')
   const plexEnabled = useAuthMethodEnabled('plex')
+  const SortIcon = signInSort === 'descending' ? ChevronDownIcon : signInSort === 'ascending' ? ChevronUpIcon : ChevronUpDownIcon
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -47,11 +59,21 @@ export function UsersPage() {
                 <Th>Permissions</Th>
                 <Th>Requests</Th>
                 <Th>Created</Th>
+                <Th aria-sort={signInSort}>
+                  <button
+                    type="button"
+                    onClick={() => setSignInSort((sort) => (sort === 'descending' ? 'ascending' : sort ? undefined : 'descending'))}
+                    className="inline-flex items-center gap-1 uppercase hover:text-white"
+                  >
+                    Last sign-in
+                    <SortIcon className="size-4" />
+                  </button>
+                </Th>
                 <Th />
               </Tr>
             </THead>
             <TBody>
-              {users.map((user) => (
+              {bySignIn(users, signInSort).map((user) => (
                 <Tr key={user.id}>
                   <Td>
                     <div className="flex items-center gap-3">
@@ -69,6 +91,9 @@ export function UsersPage() {
                   <Td className="min-w-48">{permissionSummary(user.permissions)}</Td>
                   <Td>{user.requestCount}</Td>
                   <Td className="whitespace-nowrap">{formatDate(user.createdAt)}</Td>
+                  <Td className="whitespace-nowrap">
+                    <ActivityTime iso={user.lastLoginAt} />
+                  </Td>
                   <Td>
                     <div className="flex justify-end gap-1">
                       {user.authProvider === 'local' && (!user.isOwner || me.isOwner) && (

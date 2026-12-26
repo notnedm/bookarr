@@ -11,6 +11,7 @@ import { Avatar } from '../../../components/layout/Avatar'
 import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
 import { formatDate } from '../../../components/ui/format'
+import { ActivityTime } from './ActivityTime'
 
 export function UserPage() {
   const { id = '' } = useParams()
@@ -43,6 +44,14 @@ export function UserPage() {
               <dd>{user.requestCount}</dd>
               <dt className="text-gray-500">Joined</dt>
               <dd>{formatDate(user.createdAt)}</dd>
+              <dt className="text-gray-500">Last sign-in</dt>
+              <dd>
+                <ActivityTime iso={user.lastLoginAt} />
+              </dd>
+              <dt className="text-gray-500">Last active</dt>
+              <dd>
+                <ActivityTime iso={user.lastSeenAt} />
+              </dd>
             </dl>
             <div className="mt-6 flex flex-wrap justify-end gap-2">
               {user.authProvider === 'local' && (!user.isOwner || me.isOwner) && (

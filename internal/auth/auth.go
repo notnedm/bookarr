@@ -26,8 +26,8 @@ const sessionTTL = 30 * 24 * time.Hour
 
 type ctxKey struct{}
 
-// NewSession creates a session for userID and returns its secret token. Only a
-// hash of the token is stored.
+// NewSession signs userID in: it creates a session, records the sign-in and
+// returns the session's secret token. Only a hash of the token is stored.
 func NewSession(ctx context.Context, st *store.Store, userID int64) (token string, expires time.Time, err error) {
 	var b [32]byte
 	rand.Read(b[:]) // never fails
@@ -36,6 +36,10 @@ func NewSession(ctx context.Context, st *store.Store, userID int64) (token strin
 	err = st.CreateSession(ctx, store.Session{TokenHash: hashToken(token), UserID: userID, ExpiresAt: expires})
 	if err != nil {
 		return "", time.Time{}, err
+	}
+	// The session stands even if recording the sign-in fails.
+	if err := st.TouchLogin(ctx, userID); err != nil {
+		slog.WarnContext(ctx, "auth: recording sign-in", "user", userID, "error", err)
 	}
 	return token, expires, nil
 }
@@ -58,17 +62,21 @@ func IsSystem(u *store.User) bool { return u.ID == 0 }
 // Middleware resolves the X-Api-Key header, ?apikey= parameter or session
 // cookie into the request's user. The API key acts as the owner, or as a
 // system administrator while there is none. Requests without valid credentials
-// pass through anonymously.
+// pass through anonymously. Session requests record the user's last activity.
 func Middleware(st *store.Store) func(http.Handler) http.Handler {
+	var seen seenThrottle
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			u, err := resolve(r, st)
+			u, session, err := resolve(r, st)
 			if err != nil {
 				slog.ErrorContext(r.Context(), "auth: resolving user", "error", err)
 				writeError(w, http.StatusInternalServerError, "internal server error")
 				return
 			}
 			if u != nil {
+				if session && seen.allow(u.ID, time.Now()) {
+					touchSeen(r.Context(), st, u.ID)
+				}
 				r = r.WithContext(WithUser(r.Context(), u))
 			}
 			next.ServeHTTP(w, r)
@@ -76,8 +84,9 @@ func Middleware(st *store.Store) func(http.Handler) http.Handler {
 	}
 }
 
-// resolve returns (nil, nil) for anonymous requests.
-func resolve(r *http.Request, st *store.Store) (*store.User, error) {
+// resolve returns a nil user for anonymous requests; session reports that the
+// user came from a session cookie rather than the API key.
+func resolve(r *http.Request, st *store.Store) (u *store.User, session bool, err error) {
 	ctx := r.Context()
 	key := r.Header.Get("X-Api-Key")
 	if key == "" && strings.Contains(r.URL.RawQuery, "apikey=") {
@@ -86,20 +95,21 @@ func resolve(r *http.Request, st *store.Store) (*store.User, error) {
 	if key != "" {
 		want, err := st.APIKey(ctx)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if want != "" && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
 			u, err := st.Owner(ctx)
 			if errors.Is(err, store.ErrNotFound) {
-				return &store.User{Username: "api", AuthProvider: store.ProviderLocal, Permissions: model.PermAdmin}, nil
+				return &store.User{Username: "api", AuthProvider: store.ProviderLocal, Permissions: model.PermAdmin}, false, nil
 			}
-			return u, err
+			return u, false, err
 		}
 	}
 	if c, err := r.Cookie(SessionCookie); err == nil && c.Value != "" {
-		return found(st.SessionUser(ctx, hashToken(c.Value)))
+		u, err = found(st.SessionUser(ctx, hashToken(c.Value)))
+		return u, u != nil && err == nil, err
 	}
-	return nil, nil
+	return nil, false, nil
 }
 
 func found(u *store.User, err error) (*store.User, error) {

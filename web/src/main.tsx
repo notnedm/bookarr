@@ -8,6 +8,16 @@ import { ToastProvider } from './components/ui/Toast'
 import './index.css'
 import { router } from './router'
 
+// Relative to <base href>, so the worker's scope follows a URL base.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const scope = new URL('./', document.baseURI).pathname
+    navigator.serviceWorker.register(new URL('sw.js', document.baseURI), { scope }).catch((error: unknown) => {
+      console.warn('Service worker registration failed', error)
+    })
+  })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SWRConfig

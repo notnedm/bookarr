@@ -7,6 +7,14 @@ import type { MediaFileDTO } from '../../api/types'
 import { Button, buttonClasses } from '../ui/Button'
 import { Spinner } from '../ui/feedback'
 import { Select } from '../ui/form'
+import { encodeReaderPrefs, ReaderSettings, useReaderPrefs, type ReaderPrefs } from './ReaderSettings'
+
+/** Modal chrome and page background per reader theme. */
+const THEMES: Record<ReaderPrefs['theme'], { panel: string; header: string; page: string }> = {
+  light: { panel: 'bg-gray-900', header: 'border-gray-700 bg-gray-800', page: 'bg-white' },
+  sepia: { panel: 'bg-[#f4ecd8]', header: 'border-[#7a624d] bg-[#4a3828]', page: 'bg-[#f4ecd8]' },
+  dark: { panel: 'bg-black', header: 'border-gray-800 bg-gray-950', page: 'bg-gray-900' },
+}
 
 interface PreviewModalProps {
   /** The EPUB or PDF to show. */
@@ -22,6 +30,8 @@ export function PreviewModal({ source, file, onClose }: PreviewModalProps) {
   const [error, setError] = useState<string>()
   /** The shown place of an EPUB; empty means the first chapter. */
   const [place, setPlace] = useState('')
+  const [prefs, setPrefs] = useReaderPrefs()
+  const theme = THEMES[prefs.theme]
 
   useEffect(() => {
     let current = true
@@ -44,10 +54,20 @@ export function PreviewModal({ source, file, onClose }: PreviewModalProps) {
   const previous = chapter > 0 ? spine[chapter - 1].href : undefined
   const next = spine[chapter + 1]?.href
 
+  let src: string | undefined
+  if (preview?.kind === 'pdf') {
+    src = `${previewUrl(preview.token, 'pdf')}#${prefs.pdfFit === 'page' ? 'zoom=page-fit' : 'view=FitH'}`
+  } else if (preview) {
+    const url = new URL(previewUrl(preview.token, `res/${href}`))
+    const rs = encodeReaderPrefs(prefs)
+    if (rs) url.searchParams.set('rs', rs)
+    src = url.toString()
+  }
+
   // Keys pressed inside the sandboxed chapter don't reach this window.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey) return
       const to = e.key === 'ArrowLeft' ? previous : e.key === 'ArrowRight' ? next : undefined
       if (!to) return
       e.preventDefault()
@@ -59,8 +79,8 @@ export function PreviewModal({ source, file, onClose }: PreviewModalProps) {
 
   return (
     <Dialog open onClose={onClose} className="relative z-50">
-      <DialogPanel className="fixed inset-0 flex flex-col bg-gray-900">
-        <header className="flex flex-wrap items-center gap-2 border-b border-gray-700 bg-gray-800 px-3 py-2">
+      <DialogPanel className={`fixed inset-0 flex flex-col ${theme.panel}`}>
+        <header className={`flex flex-wrap items-center gap-2 border-b px-3 py-2 ${theme.header}`}>
           <DialogTitle className="min-w-0 flex-1 truncate font-bold text-white">{preview?.title ?? file.name}</DialogTitle>
           {preview?.kind === 'epub' && (
             <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto">
@@ -89,6 +109,7 @@ export function PreviewModal({ source, file, onClose }: PreviewModalProps) {
               </Button>
             </div>
           )}
+          {preview && <ReaderSettings kind={preview.kind} prefs={prefs} onChange={setPrefs} />}
           <a href={apiUrl(`files/${file.id}/download`)} download className={buttonClasses('primary', 'sm')}>
             <ArrowDownTrayIcon />
             Download
@@ -104,10 +125,11 @@ export function PreviewModal({ source, file, onClose }: PreviewModalProps) {
         ) : !preview ? (
           <Spinner className="m-auto size-8" />
         ) : preview.kind === 'pdf' ? (
-          <iframe title={preview.title} src={previewUrl(preview.token, 'pdf')} className="min-h-0 w-full flex-1" />
+          // Remounted per fit: viewers ignore a changed fragment.
+          <iframe key={src} title={preview.title} src={src} className="min-h-0 w-full flex-1" />
         ) : (
-          // Remounted per place: changing src would add browser history entries.
-          <iframe key={href} title={preview.title} sandbox="" src={previewUrl(preview.token, `res/${href}`)} className="min-h-0 w-full flex-1 bg-white" />
+          // Remounted per place and setting: changing src would add browser history entries.
+          <iframe key={src} title={preview.title} sandbox="" src={src} className={`min-h-0 w-full flex-1 ${theme.page}`} />
         )}
       </DialogPanel>
     </Dialog>

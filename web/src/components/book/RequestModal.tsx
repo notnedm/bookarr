@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, errorMessage } from '../../api/client'
 import { revalidateAll } from '../../api/hooks'
+import { providerIds } from '../../api/providerIds'
 import { MEDIA_LABELS, MEDIA_TYPES, type BookDTO, type MediaType, type RequestDTO } from '../../api/types'
 import { StatusBadge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -42,6 +43,7 @@ function RequestForm({ book, initial, onClose }: Omit<RequestModalProps, 'open'>
     try {
       const created = await api.post<RequestDTO[]>('requests', {
         foreignId: book.foreignId,
+        providerIds: providerIds(book),
         mediaTypes: selected,
         kindle: kindle && ebook,
       })

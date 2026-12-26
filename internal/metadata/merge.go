@@ -26,8 +26,8 @@ type candidate struct {
 	langs []string // every known language, ISO 639-1; empty = unknown
 
 	// match keys, filled by keys()
-	keyed               bool
-	title, sub, surname string
+	keyed                       bool
+	title, sub, surname, format string
 }
 
 // newCandidate completes a provider record: non-nil authors, ISBN list.
@@ -93,6 +93,7 @@ func (c *candidate) keys() {
 		return
 	}
 	c.keyed = true
+	c.format = FormatOf(c.w.Title, c.w.Subtitle, c.w.Series)
 	main, sub := splitTitle(c.w.Title, c.w.Subtitle)
 	c.title, c.sub = normalize(main), normalize(sub)
 	if len(c.w.Authors) > 0 {
@@ -163,16 +164,22 @@ func surname(name string) string {
 	return f[len(f)-1]
 }
 
+// sameFormat keeps a graphic adaptation or an omnibus apart from the book it is
+// made of, whatever else they share.
+func sameFormat(a, b *candidate) bool {
+	a.keys()
+	b.keys()
+	return a.format == b.format
+}
+
 func sharesISBN(a, b *candidate) bool {
-	return slices.ContainsFunc(a.isbns, func(i string) bool { return slices.Contains(b.isbns, i) })
+	return sameFormat(a, b) && slices.ContainsFunc(a.isbns, func(i string) bool { return slices.Contains(b.isbns, i) })
 }
 
 // sameTitle reports whether the stripped titles and first-author surnames
 // match. Two different subtitles mark different books of a series.
 func sameTitle(a, b *candidate) bool {
-	a.keys()
-	b.keys()
-	if a.title == "" || a.surname == "" || a.title != b.title || a.surname != b.surname {
+	if !sameFormat(a, b) || a.title == "" || a.surname == "" || a.title != b.title || a.surname != b.surname {
 		return false
 	}
 	return a.sub == "" || b.sub == "" || strings.Contains(a.sub, b.sub) || strings.Contains(b.sub, a.sub)
@@ -267,6 +274,7 @@ series:
 			}
 		}
 	}
+	cleanTitle(&w)
 	setSeriesID(&w)
 	return w
 }

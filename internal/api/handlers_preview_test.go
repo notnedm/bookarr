@@ -30,7 +30,8 @@ func TestPreview(t *testing.T) {
 	for name, body := range map[string]string{
 		"META-INF/container.xml": `<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>`,
 		"content.opf":            `<package><manifest><item id="c" href="c.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>`,
-		"c.xhtml":                `<html/>`,
+		"c.xhtml":                `<html><head></head></html>`,
+		"s.css":                  `p{}`,
 	} {
 		w, err := zw.Create(name)
 		if err != nil {
@@ -65,8 +66,15 @@ func TestPreview(t *testing.T) {
 	}
 	// The token alone grants the resources.
 	res := f.call(nil, "GET", "preview/"+got.Token+"/res/"+got.Spine[0].Href, "", http.StatusOK)
-	if res.Body.String() != `<html/>` || !strings.HasSuffix(res.Header().Get("Content-Security-Policy"), "; sandbox") {
+	if !strings.Contains(res.Body.String(), `<head><style id="bookarr-reader">`) || !strings.HasSuffix(res.Header().Get("Content-Security-Policy"), "; sandbox") ||
+		res.Header().Get("Content-Length") != strconv.Itoa(res.Body.Len()) {
 		t.Errorf("resource = %q %v", res.Body, res.Header())
+	}
+	if body := f.call(nil, "GET", "preview/"+got.Token+"/res/c.xhtml?rs=s120", "", http.StatusOK).Body.String(); !strings.Contains(body, "font-size:120%") {
+		t.Errorf("settings not applied: %q", body)
+	}
+	if body := f.call(nil, "GET", "preview/"+got.Token+"/res/s.css?rs=s120", "", http.StatusOK).Body.String(); body != `p{}` {
+		t.Errorf("stylesheet changed: %q", body)
 	}
 	f.call(nil, "GET", "preview/"+got.Token+"/res/..%2Fsecret", "", http.StatusNotFound)
 	f.call(nil, "GET", "preview/"+got.Token+"/pdf", "", http.StatusNotFound)
