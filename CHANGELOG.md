@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/notnedm/bookarr/compare/v0.2.0...v0.2.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** build both images in one bake run on the prebuilt calibre base ([c1c21fc](https://github.com/notnedm/bookarr/commit/c1c21fc91586c59d6b11d44b71150ee3855a4420))
+
 ## [0.2.0](https://github.com/notnedm/bookarr/compare/v0.1.1...v0.2.0) (2026-12-26)
 
 
