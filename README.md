@@ -50,7 +50,7 @@ docker compose up -d
 
 Needs Go 1.24+ and Node.js 22.12+. Run `make build`, then `BOOKARR__APP__CONFIGDIR=./config ./bin/bookarr`.
 
-Checks and contribution rules are in [AGENTS.md](AGENTS.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Checks and code layout are in [AGENTS.md](AGENTS.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## AI disclosure
 
