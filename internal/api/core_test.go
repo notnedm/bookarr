@@ -17,6 +17,7 @@ import (
 
 	"github.com/notnedm/bookarr/internal/acquisition"
 	"github.com/notnedm/bookarr/internal/auth"
+	"github.com/notnedm/bookarr/internal/config"
 	"github.com/notnedm/bookarr/internal/db"
 	"github.com/notnedm/bookarr/internal/jobs"
 	"github.com/notnedm/bookarr/internal/library"
@@ -169,6 +170,42 @@ func (f *coreFixture) user(plexID int64, perms model.Permission) (*store.User, *
 		f.t.Fatal(err)
 	}
 	return u, &http.Cookie{Name: auth.SessionCookie, Value: token}
+}
+
+func TestAPIKeyBeforeFirstSignIn(t *testing.T) {
+	f := newCoreFixture(t)
+	f.srv.Config.Auth = config.AuthConfig{Method: config.MethodLocal, Methods: []string{config.MethodLocal}}
+	if err := f.st.SetAPIKey(context.Background(), "secret"); err != nil {
+		t.Fatal(err)
+	}
+	call := func(key, method, path, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, "/api/v1/"+path, strings.NewReader(body))
+		r.Header.Set("X-Api-Key", key)
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s = %d %s, want %d", method, path, w.Code, w.Body, want)
+		}
+		return w
+	}
+
+	call("wrong", "GET", "settings/indexers", "", http.StatusUnauthorized)
+	call("secret", "GET", "settings/indexers", "", http.StatusOK)
+	// Past authentication: the empty client is what gets rejected.
+	call("secret", "POST", "settings/download-clients/test", `{}`, http.StatusBadRequest)
+	call("secret", "POST", "requests", `{"foreignId":"ol:OL1W","mediaTypes":["ebook"]}`, http.StatusConflict)
+	call("secret", "GET", "auth/me", "", http.StatusConflict)
+
+	// The first user is the owner, whatever permissions were asked for.
+	owner := decodeBody[model.UserDTO](t, call("secret", "POST", "users",
+		`{"username":"first","password":"password123","permissions":0}`, http.StatusCreated))
+	if !owner.IsOwner || owner.Permissions != model.PermAdmin {
+		t.Errorf("first user = %+v, want the owner with PermAdmin", owner)
+	}
+	if got := decodeBody[model.UserDTO](t, call("secret", "GET", "auth/me", "", http.StatusOK)); got.ID != owner.ID {
+		t.Errorf("api key acts as user %d, want the owner %d", got.ID, owner.ID)
+	}
 }
 
 func TestPlexLogin(t *testing.T) {

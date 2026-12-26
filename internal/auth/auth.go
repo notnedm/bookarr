@@ -50,9 +50,15 @@ func PurgeExpired(ctx context.Context, st *store.Store) error {
 	return st.DeleteExpiredSessions(ctx)
 }
 
+// IsSystem reports whether u is the principal the API key acts as before an
+// owner exists. It has no users row, so its ID must never be stored as a
+// reference to one.
+func IsSystem(u *store.User) bool { return u.ID == 0 }
+
 // Middleware resolves the X-Api-Key header, ?apikey= parameter or session
-// cookie into the request's user. Requests without valid credentials pass
-// through anonymously.
+// cookie into the request's user. The API key acts as the owner, or as a
+// system administrator while there is none. Requests without valid credentials
+// pass through anonymously.
 func Middleware(st *store.Store) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +89,11 @@ func resolve(r *http.Request, st *store.Store) (*store.User, error) {
 			return nil, err
 		}
 		if want != "" && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
-			return found(st.Owner(ctx))
+			u, err := st.Owner(ctx)
+			if errors.Is(err, store.ErrNotFound) {
+				return &store.User{Username: "api", AuthProvider: store.ProviderLocal, Permissions: model.PermAdmin}, nil
+			}
+			return u, err
 		}
 	}
 	if c, err := r.Cookie(SessionCookie); err == nil && c.Value != "" {

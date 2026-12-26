@@ -23,10 +23,10 @@ var requestMu sync.Mutex
 func (s *Server) registerRequestRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/requests", auth.RequireUser(s.handleListRequests))
 	mux.HandleFunc("GET /api/v1/requests/count", auth.RequireUser(s.handleCountRequests))
-	mux.HandleFunc("POST /api/v1/requests", auth.Require(model.PermRequest, s.handleCreateRequests))
-	mux.HandleFunc("POST /api/v1/requests/{id}/approve", auth.Require(model.PermManageRequests, s.handleApproveRequest))
-	mux.HandleFunc("POST /api/v1/requests/{id}/decline", auth.Require(model.PermManageRequests, s.handleDeclineRequest))
-	mux.HandleFunc("POST /api/v1/requests/{id}/retry", auth.Require(model.PermManageRequests, s.handleRetryRequest))
+	mux.HandleFunc("POST /api/v1/requests", auth.Require(model.PermRequest, requireAccount(s.handleCreateRequests)))
+	mux.HandleFunc("POST /api/v1/requests/{id}/approve", auth.Require(model.PermManageRequests, requireAccount(s.handleApproveRequest)))
+	mux.HandleFunc("POST /api/v1/requests/{id}/decline", auth.Require(model.PermManageRequests, requireAccount(s.handleDeclineRequest)))
+	mux.HandleFunc("POST /api/v1/requests/{id}/retry", auth.Require(model.PermManageRequests, requireAccount(s.handleRetryRequest)))
 	mux.HandleFunc("DELETE /api/v1/requests/{id}", auth.RequireUser(s.handleDeleteRequest))
 }
 

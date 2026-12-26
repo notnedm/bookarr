@@ -38,11 +38,11 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/plex/pin/{id}/check", s.requireMethod(config.MethodPlex, s.handleCheckPin))
 	mux.HandleFunc("POST /api/v1/auth/setup", s.handleSetup)
 	mux.HandleFunc("POST /api/v1/auth/local", s.requireMethod(config.MethodLocal, s.handleLocalLogin))
-	mux.HandleFunc("POST /api/v1/auth/me/password", s.requireMethod(config.MethodLocal, auth.RequireUser(s.handleChangePassword)))
+	mux.HandleFunc("POST /api/v1/auth/me/password", s.requireMethod(config.MethodLocal, auth.RequireUser(requireAccount(s.handleChangePassword))))
 	mux.HandleFunc("POST /api/v1/auth/logout", auth.RequireUser(s.handleLogout))
-	mux.HandleFunc("GET /api/v1/auth/me", auth.RequireUser(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/auth/me", auth.RequireUser(requireAccount(func(w http.ResponseWriter, r *http.Request) {
 		s.writeUser(w, r, *currentUser(r))
-	}))
+	})))
 }
 
 func (s *Server) handleCreatePin(w http.ResponseWriter, r *http.Request) {

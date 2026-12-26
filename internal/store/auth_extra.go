@@ -36,18 +36,21 @@ func (s *Store) CreateFirstUser(ctx context.Context, u *User) error {
 	return s.insertUserWhere(ctx, u, "?", []any{model.PermAdmin}, "NOT EXISTS(SELECT 1 FROM users)")
 }
 
+// firstIsOwner is the permissions expression giving the first user PermAdmin;
+// its arguments are the permissions of a later user and PermAdmin.
+const firstIsOwner = "CASE WHEN EXISTS(SELECT 1 FROM users) THEN ? ELSE ? END"
+
 // CreateUserFirstIsOwner inserts u, giving it PermAdmin when it is the first
 // user and u.Permissions otherwise.
 func (s *Store) CreateUserFirstIsOwner(ctx context.Context, u *User) error {
-	return s.insertUserWhere(ctx, u, "CASE WHEN EXISTS(SELECT 1 FROM users) THEN ? ELSE ? END",
-		[]any{u.Permissions, model.PermAdmin}, "TRUE")
+	return s.insertUserWhere(ctx, u, firstIsOwner, []any{u.Permissions, model.PermAdmin}, "TRUE")
 }
 
-// CreateLocalUser inserts the local user u, or returns ErrConflict when the
-// username (case-insensitive) is taken.
+// CreateLocalUser is CreateUserFirstIsOwner for the local user u, returning
+// ErrConflict when the username (case-insensitive) is taken.
 func (s *Store) CreateLocalUser(ctx context.Context, u *User) error {
 	u.AuthProvider = ProviderLocal
-	return s.insertUserWhere(ctx, u, "?", []any{u.Permissions},
+	return s.insertUserWhere(ctx, u, firstIsOwner, []any{u.Permissions, model.PermAdmin},
 		"NOT EXISTS(SELECT 1 FROM users WHERE auth_provider = 'local' AND lower(username) = lower(?))", u.Username)
 }
 

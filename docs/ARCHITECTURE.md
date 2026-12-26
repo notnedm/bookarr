@@ -101,7 +101,9 @@ func UserFrom(ctx) (*store.User, bool)
 func Require(perm model.Permission, h http.HandlerFunc) http.HandlerFunc // 401 if anonymous, 403 if missing perm
 func RequireUser(h http.HandlerFunc) http.HandlerFunc
 ```
-API key requests act as the owner user (lowest id with PermAdmin).
+API key requests act as the owner user (lowest id with PermAdmin). While there
+is no owner they act as a system principal (`IsSystem`: id 0, username `api`,
+PermAdmin) that has no `users` row.
 
 ### internal/jobs
 
@@ -309,6 +311,10 @@ Naming tokens: `{Author Name}`, `{Author SortName}`, `{Book Title}`,
 ## 6. HTTP API (`/api/v1`, JSON, camelCase; errors are `{"error":"message"}`)
 
 Auth column: `-` public, `U` any signed-in user, otherwise the permission.
+The API key works before anyone has signed in, except on `POST /requests`,
+`POST /requests/{id}/approve|decline|retry`, `GET /auth/me` and
+`POST /auth/me/password`, which need an account and answer 409. A user created
+with `POST /users` before anyone has signed in becomes the owner.
 
 | Method & path | Auth | Body → Response |
 |---|---|---|
@@ -392,6 +398,8 @@ routes; hashed assets with long cache headers). `URLBase` prefixes everything.
    - otherwise 403 "Access denied: your Plex account doesn't have access to this server".
 4. Session: random 32 bytes, cookie `bookarr_session` (HttpOnly, SameSite=Lax,
    Secure when request is TLS / `X-Forwarded-Proto: https`), 30 days; DB stores sha256.
+
+The API key (`X-Api-Key` / `?apikey=`) needs no session and no prior sign-in (§3, §6).
 
 ## 8. Acquisition lifecycle
 

@@ -21,6 +21,20 @@ func TestMiddlewareAndPermissions(t *testing.T) {
 	defer conn.Close()
 	st := store.New(conn)
 
+	if err := st.SetAPIKey(ctx, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	var got *store.User
+	probe := Middleware(st)(RequireUser(func(_ http.ResponseWriter, r *http.Request) { got, _ = UserFrom(r.Context()) }))
+	actAs := func() *store.User {
+		got = nil
+		probe.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/?apikey=secret", nil))
+		return got
+	}
+	if u := actAs(); u == nil || !IsSystem(u) || u.Permissions != model.PermAdmin {
+		t.Fatalf("api key without an owner acts as %+v", u)
+	}
+
 	owner := store.User{PlexID: 1, Permissions: model.PermAdmin}
 	member := store.User{PlexID: 2, Permissions: model.DefaultUserPermissions}
 	for _, u := range []*store.User{&owner, &member} {
@@ -28,8 +42,8 @@ func TestMiddlewareAndPermissions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := st.SetAPIKey(ctx, "secret"); err != nil {
-		t.Fatal(err)
+	if u := actAs(); u == nil || u.ID != owner.ID {
+		t.Fatalf("api key with an owner acts as %+v", u)
 	}
 	token, expires, err := NewSession(ctx, st, member.ID)
 	if err != nil {

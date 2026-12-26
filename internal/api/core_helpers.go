@@ -18,6 +18,19 @@ func currentUser(r *http.Request) *store.User {
 	return u
 }
 
+// requireAccount answers 409 to the API key while no owner exists, for
+// endpoints that need the caller to have a users row. Use it inside
+// auth.Require*.
+func requireAccount(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if auth.IsSystem(currentUser(r)) {
+			writeError(w, http.StatusConflict, "No user account exists yet — sign in once before using this endpoint with the API key")
+			return
+		}
+		h(w, r)
+	}
+}
+
 // pathID parses the {id} path value, answering 404 when it is not a row id.
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
