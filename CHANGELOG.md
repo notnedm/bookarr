@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/notnedm/bookarr/compare/v0.2.1...v0.3.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* the default sign-in method is now local accounts. Set BOOKARR__AUTH__METHOD=plex to keep Plex sign-in.
+
+### Features
+
+* notifications, NZBGet, manual downloads, ebook preview, series exclusions, Unbound and docs site ([7f044ca](https://github.com/notnedm/bookarr/commit/7f044cae542354c5cf4769a8979596dbf42efb79))
+
 ## [0.2.1](https://github.com/notnedm/bookarr/compare/v0.2.0...v0.2.1) (2026-12-26)
 
 
