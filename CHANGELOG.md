@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/notnedm/bookarr/compare/v0.3.0...v0.4.0) (2026-12-26)
+
+
+### Features
+
+* audiobook player with offline PWA, reader settings, comics and series discovery ([#7](https://github.com/notnedm/bookarr/issues/7)) ([0299135](https://github.com/notnedm/bookarr/commit/02991352a3902c43db707fe94fb26c974ac6706d))
+
 ## [0.3.0](https://github.com/notnedm/bookarr/compare/v0.2.1...v0.3.0) (2026-12-26)
 
 
