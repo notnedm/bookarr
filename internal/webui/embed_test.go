@@ -9,9 +9,9 @@ import (
 
 func TestSPA(t *testing.T) {
 	dist := fstest.MapFS{
-		"index.html":    {Data: []byte(`<head><base href="/" /></head>`)},
-		"assets/a-1.js": {Data: []byte("js")},
-		"favicon.svg":   {Data: []byte("<svg/>")},
+		"index.html":           {Data: []byte(`<head><base href="/" /></head>`)},
+		"assets/a-1.js":        {Data: []byte("js")},
+		"favicon.svg":          {Data: []byte("<svg/>")},
 		"sw.js":                {Data: []byte("self")},
 		"manifest.webmanifest": {Data: []byte("{}")},
 	}

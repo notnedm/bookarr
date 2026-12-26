@@ -132,10 +132,17 @@ type provider struct {
 
 // providers is in merge-precedence order.
 var providers = []provider{
-	{"openlibrary", srcOpenLibrary, (*Service).olSearch},
-	{"googlebooks", srcGoogle, (*Service).gbSearch},
-	{"hardcover", srcHardcover, (*Service).hcSearch},
-	{"audible", srcAudible, (*Service).audibleSearch},
+	{"openlibrary", "ol", srcOpenLibrary, (*Service).olSearch,
+		func(s *Service, ctx context.Context, _ Config, id string) (*candidate, error) {
+			return s.olWork(ctx, id)
+		},
+		func(p model.ProviderIDs) string { return p.OpenLibraryID }},
+	{"googlebooks", "gb", srcGoogle, (*Service).gbSearch, (*Service).gbVolume,
+		func(p model.ProviderIDs) string { return p.GoogleID }},
+	{"hardcover", "hc", srcHardcover, (*Service).hcSearch, (*Service).hcBook,
+		func(p model.ProviderIDs) string { return p.HardcoverID }},
+	{"audible", "audible", srcAudible, (*Service).audibleSearch, (*Service).audibleProduct,
+		func(p model.ProviderIDs) string { return p.ASIN }},
 }
 
 func (c Config) enabled(src source) bool {
