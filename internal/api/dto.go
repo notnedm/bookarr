@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/store"
 )
@@ -83,8 +84,16 @@ func (s *Server) assembleBooks(ctx context.Context, works []model.Work, local []
 	if err != nil {
 		return nil, err
 	}
+	series, err := s.Store.SeriesForBooks(ctx, bookIDs)
+	if err != nil {
+		return nil, err
+	}
 	showPath := u != nil && u.Permissions.Has(model.PermManageLibrary)
 	var conversion *store.Conversion // loaded once, when the first ebook needs it
+	shelfByForeignID, shelfByBookID, err := s.shelfEntries(ctx, works, bookIDs, u)
+	if err != nil {
+		return nil, err
+	}
 
 	out := make([]model.BookDTO, len(works))
 	for i := range works {
@@ -94,11 +103,21 @@ func (s *Server) assembleBooks(ctx context.Context, works []model.Work, local []
 		for _, mt := range model.MediaTypes {
 			dto.Media[mt] = &model.MediaInfoDTO{Status: model.StatusUnknown, Files: []model.MediaFileDTO{}}
 		}
+		dto.Shelf = shelfByForeignID[dto.ForeignID]
 		b := local[i]
 		if b == nil {
 			continue
 		}
 		dto.ID = b.ID
+		if dto.Shelf == nil {
+			dto.Shelf = shelfByBookID[b.ID]
+		}
+		if links := series[b.ID]; len(links) > 0 && dto.SeriesForeignID == "" {
+			dto.SeriesForeignID = links[0].ForeignID
+			if dto.Series == "" {
+				dto.Series, dto.SeriesPosition = links[0].Name, links[0].Position
+			}
+		}
 		for mt, req := range requests[b.ID] {
 			info := dto.Media[mt]
 			info.RequestID = req.ID
@@ -150,6 +169,33 @@ func (s *Server) assembleBooks(ctx context.Context, works []model.Work, local []
 		}
 	}
 	return out, nil
+}
+
+// shelfEntries loads u's shelf state for the works, by foreign id and by
+// library book (the shelf may use another provider's id).
+func (s *Server) shelfEntries(ctx context.Context, works []model.Work, bookIDs []int64, u *store.User) (
+	byForeignID map[string]*model.ShelfEntry, byBookID map[int64]*model.ShelfEntry, err error,
+) {
+	if u == nil || auth.IsSystem(u) || len(works) == 0 {
+		return nil, nil, nil
+	}
+	foreignIDs := make([]string, len(works))
+	for i := range works {
+		foreignIDs[i] = works[i].ForeignID
+	}
+	refs, err := s.Store.ShelfRefs(ctx, u.ID, foreignIDs, bookIDs)
+	if err != nil || len(refs) == 0 {
+		return nil, nil, err
+	}
+	byForeignID = make(map[string]*model.ShelfEntry, len(refs))
+	byBookID = make(map[int64]*model.ShelfEntry, len(refs))
+	for i := range refs { // oldest first: the latest update wins
+		byForeignID[refs[i].ForeignID] = &refs[i].ShelfEntry
+		if refs[i].BookID != 0 {
+			byBookID[refs[i].BookID] = &refs[i].ShelfEntry
+		}
+	}
+	return byForeignID, byBookID, nil
 }
 
 // fileDTO never exposes the absolute path.

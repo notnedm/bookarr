@@ -9,6 +9,8 @@ import (
 	"github.com/notnedm/bookarr/internal/model"
 )
 
+const rejectTitle = "Title or author does not match the book"
+
 // Profile is the quality profile releases are judged against.
 type Profile struct {
 	MediaType      model.MediaType
@@ -123,7 +125,7 @@ func Evaluate(p Profile, b BookRef, r model.Release) Decision {
 	}
 	matched, extra := title.match(tokens)
 	if !matched {
-		reject("Title or author does not match the book")
+		reject(rejectTitle)
 	}
 
 	// Format rank dominates; the rest orders releases of equal format.

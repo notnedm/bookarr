@@ -80,6 +80,7 @@ func (v *gbVolume) candidate() *candidate {
 	for _, name := range i.Authors {
 		w.Authors = append(w.Authors, model.AuthorRef{Name: name})
 	}
+	w.Series, w.SeriesPosition = titleSeries(i.Title)
 	var isbns []string
 	for _, id := range i.Identifiers {
 		if strings.HasPrefix(id.Type, "ISBN") {
@@ -123,7 +124,7 @@ func (s *Service) gbSearch(ctx context.Context, cfg Config, q searchQuery) ([]*c
 	var res struct {
 		Items []gbVolume `json:"items"`
 	}
-	if err := s.fetch(ctx, request{url: s.gbBase + "/volumes?" + gbKey(v, cfg), noCache: q.noCache}, &res); err != nil {
+	if err := s.fetch(ctx, q.request(s.gbBase+"/volumes?"+gbKey(v, cfg)), &res); err != nil {
 		return nil, err
 	}
 	out := make([]*candidate, 0, len(res.Items))
@@ -144,7 +145,7 @@ func (s *Service) gbVolume(ctx context.Context, cfg Config, id string) (*candida
 		u += "?" + q
 	}
 	var v gbVolume
-	if err := s.fetch(ctx, request{url: u}, &v); err != nil {
+	if err := s.fetch(ctx, request{url: u, class: classWork}, &v); err != nil {
 		return nil, err
 	}
 	c := v.candidate()

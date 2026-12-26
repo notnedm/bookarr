@@ -34,7 +34,7 @@ func (s *Server) registerLibraryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/library/{id}/media/{mediaType}/download",
 		auth.Require(model.PermDownload, s.handleMediaDownload))
 	mux.HandleFunc("POST /api/v1/library/{id}/media/{mediaType}/convert",
-		auth.Require(model.PermDownload, s.handleMediaConvert))
+		auth.Require(model.PermDownload, s.handleEnqueueConversion))
 	mux.HandleFunc("GET /api/v1/library/{id}/history", manage(s.handleLibraryHistory))
 	mux.HandleFunc("GET /api/v1/library/import/unmapped", manage(s.handleUnmapped))
 	mux.HandleFunc("POST /api/v1/library/import", manage(s.handleLibraryImport))
@@ -396,7 +396,9 @@ func (s *Server) handleMediaGrab(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMediaDownload(w http.ResponseWriter, r *http.Request) {
 	if m, ok := s.libraryMedia(w, r); ok {
-		s.Library.ServeMedia(w, r, m.ID)
+		s.serveDownload(w, r,
+			func(w http.ResponseWriter) { s.Library.ServeMedia(w, r, m.ID) },
+			func(ctx context.Context, userID int64) error { return s.Store.RecordMediaDownload(ctx, userID, m.ID) })
 	}
 }
 

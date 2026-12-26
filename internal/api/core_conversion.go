@@ -1,12 +1,9 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
-	"github.com/notnedm/bookarr/internal/library"
-	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
@@ -67,32 +64,4 @@ func (s *Server) handleTestConversion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"path": path, "version": version})
-}
-
-func (s *Server) handleMediaConvert(w http.ResponseWriter, r *http.Request) {
-	id, mt, ok := libraryMediaPath(w, r)
-	if !ok {
-		return
-	}
-	if mt != model.MediaEbook {
-		writeError(w, http.StatusBadRequest, "only ebooks can be converted")
-		return
-	}
-	m, err := s.Store.GetBookMedia(r.Context(), id, mt)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	err = s.Library.ConvertForKindle(r.Context(), m.ID)
-	switch {
-	case errors.Is(err, library.ErrKindleCompatible), errors.Is(err, library.ErrNoEPUB),
-		errors.Is(err, library.ErrConversionRunning):
-		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, library.ErrConversionUnavailable):
-		writeError(w, http.StatusBadRequest, err.Error())
-	case err != nil:
-		s.fail(w, r, err)
-	default:
-		writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})
-	}
 }

@@ -48,27 +48,50 @@ type AudiobookInfo struct {
 // Library knows the work, otherwise "gb:<GoogleVolumeID>", "hc:<HardcoverID>"
 // or "audible:<ASIN>".
 type Work struct {
-	ForeignID      string         `json:"foreignId"`
-	Title          string         `json:"title"`
-	Subtitle       string         `json:"subtitle,omitempty"`
-	Description    string         `json:"description,omitempty"`
-	Authors        []AuthorRef    `json:"authors"`
-	CoverURL       string         `json:"coverUrl,omitempty"`
-	Language       string         `json:"language,omitempty"`      // ISO 639-1, e.g. "en"
-	PublishedDate  string         `json:"publishedDate,omitempty"` // "YYYY" or "YYYY-MM-DD"
-	Publisher      string         `json:"publisher,omitempty"`
-	PageCount      int            `json:"pageCount,omitempty"`
-	Series         string         `json:"series,omitempty"`
-	SeriesPosition string         `json:"seriesPosition,omitempty"`
-	ISBN10         string         `json:"isbn10,omitempty"`
-	ISBN13         string         `json:"isbn13,omitempty"`
-	Genres         []string       `json:"genres,omitempty"`
-	Rating         float64        `json:"rating,omitempty"` // 0-5
-	RatingCount    int            `json:"ratingCount,omitempty"`
-	OpenLibraryID  string         `json:"openLibraryId,omitempty"` // "OL45883W"
-	GoogleID       string         `json:"googleId,omitempty"`
-	HardcoverID    string         `json:"hardcoverId,omitempty"`
-	Audiobook      *AudiobookInfo `json:"audiobook,omitempty"`
+	ForeignID      string      `json:"foreignId"`
+	Title          string      `json:"title"`
+	Subtitle       string      `json:"subtitle,omitempty"`
+	Description    string      `json:"description,omitempty"`
+	Authors        []AuthorRef `json:"authors"`
+	CoverURL       string      `json:"coverUrl,omitempty"`
+	Language       string      `json:"language,omitempty"`      // ISO 639-1, e.g. "en"
+	PublishedDate  string      `json:"publishedDate,omitempty"` // "YYYY" or "YYYY-MM-DD"
+	Publisher      string      `json:"publisher,omitempty"`
+	PageCount      int         `json:"pageCount,omitempty"`
+	Series         string      `json:"series,omitempty"`
+	SeriesPosition string      `json:"seriesPosition,omitempty"`
+	// SeriesForeignID identifies Series across providers: "hc:series:<id>",
+	// "audible:series:<asin>" or "name:<normalised series>|<author surname>".
+	SeriesForeignID string `json:"seriesForeignId,omitempty"`
+	// Collection lists the works an omnibus / box set / "A / B / C" edition
+	// contains, in order. Empty for ordinary books.
+	Collection    []WorkRef      `json:"collection,omitempty"`
+	ISBN10        string         `json:"isbn10,omitempty"`
+	ISBN13        string         `json:"isbn13,omitempty"`
+	Genres        []string       `json:"genres,omitempty"`
+	Rating        float64        `json:"rating,omitempty"` // 0-5
+	RatingCount   int            `json:"ratingCount,omitempty"`
+	OpenLibraryID string         `json:"openLibraryId,omitempty"` // "OL45883W"
+	GoogleID      string         `json:"googleId,omitempty"`
+	HardcoverID   string         `json:"hardcoverId,omitempty"`
+	Audiobook     *AudiobookInfo `json:"audiobook,omitempty"`
+}
+
+// WorkRef points at another work (series member, collection part).
+type WorkRef struct {
+	ForeignID string `json:"foreignId"`
+	Title     string `json:"title"`
+	Position  string `json:"position,omitempty"` // series position, e.g. "1", "2.5"
+	CoverURL  string `json:"coverUrl,omitempty"`
+}
+
+// SeriesDetail is a series as known by metadata providers, books in order.
+type SeriesDetail struct {
+	ForeignID   string      `json:"foreignId"`
+	Name        string      `json:"name"`
+	Description string      `json:"description,omitempty"`
+	Authors     []AuthorRef `json:"authors"`
+	Works       []Work      `json:"works"` // ordered by position; SeriesPosition set
 }
 
 // AuthorDetail is an author page.
@@ -177,11 +200,14 @@ var KindleUSBFormats = []string{"azw3", "azw", "mobi", "kfx", "prc", "pdf", "txt
 // KindleInfo describes whether an ebook's files can be side-loaded onto a
 // Kindle over USB, and the state of an on-demand calibre conversion.
 type KindleInfo struct {
-	Compatible  bool   `json:"compatible"`      // at least one file is in a KindleUSBFormats format
-	Convertible bool   `json:"convertible"`     // !Compatible, an EPUB exists, conversion is enabled and calibre was found
-	Converting  bool   `json:"converting"`      // a conversion is running now
-	Format      string `json:"format"`          // target format of a conversion ("azw3" or "mobi")
-	Error       string `json:"error,omitempty"` // last conversion failure for this media
+	Compatible    bool    `json:"compatible"`              // at least one file is in a KindleUSBFormats format
+	Convertible   bool    `json:"convertible"`             // !Compatible, an EPUB exists, conversion is enabled and calibre was found
+	Converting    bool    `json:"converting"`              // a conversion is queued or running
+	Format        string  `json:"format"`                  // target format of a conversion ("azw3" or "mobi")
+	Error         string  `json:"error,omitempty"`         // last conversion failure for this media
+	ConversionID  int64   `json:"conversionId,omitempty"`  // active (queued/running) job
+	QueuePosition int     `json:"queuePosition,omitempty"` // 1-based while queued
+	Progress      float64 `json:"progress,omitempty"`      // 0..1 while running
 }
 
 // BookDTO is a Work plus local library/request state. Used by search,
@@ -189,7 +215,8 @@ type KindleInfo struct {
 type BookDTO struct {
 	ID int64 `json:"id,omitempty"` // books.id when in library
 	Work
-	Media   map[MediaType]*MediaInfoDTO `json:"media"` // always has both "ebook" and "audiobook"
+	Media   map[MediaType]*MediaInfoDTO `json:"media"`           // always has both "ebook" and "audiobook"
+	Shelf   *ShelfEntry                 `json:"shelf,omitempty"` // the signed-in user's shelf state
 	AddedAt *time.Time                  `json:"addedAt,omitempty"`
 }
 
@@ -223,7 +250,8 @@ type RequestDTO struct {
 	ID          int64         `json:"id"`
 	MediaType   MediaType     `json:"mediaType"`
 	Status      RequestStatus `json:"status"`
-	Note        string        `json:"note,omitempty"` // decline reason / failure message
+	Note        string        `json:"note,omitempty"`   // decline reason / failure message
+	Kindle      bool          `json:"kindle,omitempty"` // ebook: queue a Kindle conversion once imported
 	Book        BookDTO       `json:"book"`
 	RequestedBy UserDTO       `json:"requestedBy"`
 	ModifiedBy  *UserDTO      `json:"modifiedBy,omitempty"`
@@ -245,13 +273,42 @@ const (
 	DownloadImportBlocked DownloadStatus = "importBlocked" // needs manual action
 )
 
+// SeriesDTO is a series with the library/request state of its books.
+type SeriesDTO struct {
+	ID          int64       `json:"id,omitempty"` // series.id when any book is in the library
+	ForeignID   string      `json:"foreignId"`
+	Name        string      `json:"name"`
+	Description string      `json:"description,omitempty"`
+	Authors     []AuthorRef `json:"authors"`
+	CoverURL    string      `json:"coverUrl,omitempty"` // first book's cover
+	Books       []BookDTO   `json:"books"`              // ordered by series position
+	// Per media type: how many books are available / in the library / total.
+	Stats map[MediaType]SeriesStats `json:"stats"`
+}
+
+// SeriesStats counts a series' books for one media type.
+type SeriesStats struct {
+	Total     int `json:"total"`
+	Available int `json:"available"`
+	Missing   int `json:"missing"` // monitored in library but no file
+}
+
+// PackBook is one book a multi-book release (pack) covers.
+type PackBook struct {
+	BookID   int64  `json:"bookId"`
+	MediaID  int64  `json:"mediaId"`
+	Title    string `json:"title"`
+	Position string `json:"position,omitempty"`
+}
+
 // DownloadDTO is a queue entry.
 type DownloadDTO struct {
 	ID             int64          `json:"id"`
 	BookID         int64          `json:"bookId"`
 	MediaID        int64          `json:"mediaId"`
 	MediaType      MediaType      `json:"mediaType"`
-	BookTitle      string         `json:"bookTitle"`
+	BookTitle      string         `json:"bookTitle"`       // for packs: "<Series> (N books)"
+	Books          []PackBook     `json:"books,omitempty"` // set for packs (>1 book)
 	CoverURL       string         `json:"coverUrl,omitempty"`
 	Title          string         `json:"title"` // release title
 	Indexer        string         `json:"indexer"`
@@ -268,12 +325,124 @@ type DownloadDTO struct {
 // ReleaseDTO is an interactive-search result with its evaluation.
 type ReleaseDTO struct {
 	Release
-	Format      string   `json:"format,omitempty"`
-	BitrateKbps int      `json:"bitrateKbps,omitempty"`
-	Languages   []string `json:"languages"` // ISO 639-1 detected; empty = assumed default
-	Accepted    bool     `json:"accepted"`
-	Rejections  []string `json:"rejections"`
-	Score       int      `json:"score"`
+	Format      string     `json:"format,omitempty"`
+	BitrateKbps int        `json:"bitrateKbps,omitempty"`
+	Languages   []string   `json:"languages"` // ISO 639-1 detected; empty = assumed default
+	Accepted    bool       `json:"accepted"`
+	Rejections  []string   `json:"rejections"`
+	Score       int        `json:"score"`
+	IsPack      bool       `json:"isPack,omitempty"`
+	Books       []PackBook `json:"books,omitempty"` // books a pack covers (series search only)
+}
+
+// ConversionStatus is the state of a Kindle conversion job.
+type ConversionStatus string
+
+const (
+	ConversionQueued    ConversionStatus = "queued"
+	ConversionRunning   ConversionStatus = "running"
+	ConversionCompleted ConversionStatus = "completed"
+	ConversionFailed    ConversionStatus = "failed"
+)
+
+// ConversionDTO is one Kindle conversion job.
+type ConversionDTO struct {
+	ID            int64            `json:"id"`
+	BookID        int64            `json:"bookId"`
+	MediaID       int64            `json:"mediaId"`
+	BookTitle     string           `json:"bookTitle"`
+	CoverURL      string           `json:"coverUrl,omitempty"`
+	Format        string           `json:"format"`
+	Status        ConversionStatus `json:"status"`
+	QueuePosition int              `json:"queuePosition,omitempty"` // 1-based while queued
+	Progress      float64          `json:"progress"`                // 0..1 while running
+	Error         string           `json:"error,omitempty"`
+	FileID        int64            `json:"fileId,omitempty"` // produced file when completed
+	RequestedBy   *UserDTO         `json:"requestedBy,omitempty"`
+	CreatedAt     time.Time        `json:"createdAt"`
+	FinishedAt    *time.Time       `json:"finishedAt,omitempty"`
+}
+
+// ShelfStatus is where a book sits on a user's reading shelf.
+type ShelfStatus string
+
+const (
+	ShelfWant     ShelfStatus = "want"
+	ShelfReading  ShelfStatus = "reading"
+	ShelfFinished ShelfStatus = "finished"
+)
+
+// ShelfEntry is the signed-in user's shelf state for one book (BookDTO.shelf).
+type ShelfEntry struct {
+	Status     ShelfStatus `json:"status"`
+	MediaType  MediaType   `json:"mediaType,omitempty"`
+	Rating     int         `json:"rating,omitempty"` // 1..5, 0 = unrated
+	AddedAt    time.Time   `json:"addedAt"`
+	StartedAt  *time.Time  `json:"startedAt,omitempty"`
+	FinishedAt *time.Time  `json:"finishedAt,omitempty"`
+}
+
+// ShelfItemDTO is one book on a user's shelf with its snapshot and live state.
+type ShelfItemDTO struct {
+	ShelfEntry
+	Book BookDTO `json:"book"` // library state when in the library, else the snapshot
+}
+
+// WrappedDTO is one user's "Bookarr Wrapped" for a year.
+type WrappedDTO struct {
+	Year             int            `json:"year"`
+	User             UserDTO        `json:"user"`
+	BooksFinished    int            `json:"booksFinished"`
+	EbooksFinished   int            `json:"ebooksFinished"`
+	AudioFinished    int            `json:"audiobooksFinished"`
+	PagesRead        int            `json:"pagesRead"`       // sum of page counts of finished ebooks/unspecified
+	MinutesListened  int            `json:"minutesListened"` // sum of durations of finished audiobooks
+	BooksAdded       int            `json:"booksAddedToShelf"`
+	Requests         int            `json:"requests"`
+	Downloads        int            `json:"downloads"`
+	AverageRating    float64        `json:"averageRating,omitempty"`
+	TopAuthors       []WrappedCount `json:"topAuthors"` // max 5
+	TopGenres        []WrappedCount `json:"topGenres"`  // max 5
+	TopSeries        []WrappedCount `json:"topSeries"`  // max 3
+	Monthly          [12]int        `json:"monthly"`    // books finished per month
+	FirstBook        *ShelfItemDTO  `json:"firstBook,omitempty"`
+	LastBook         *ShelfItemDTO  `json:"lastBook,omitempty"`
+	LongestBook      *ShelfItemDTO  `json:"longestBook,omitempty"`      // most pages (or longest audiobook)
+	FavouriteBooks   []ShelfItemDTO `json:"favouriteBooks"`             // 5-star finishes, max 5
+	OldestBook       *ShelfItemDTO  `json:"oldestBook,omitempty"`       // earliest published
+	BusiestMonth     int            `json:"busiestMonth,omitempty"`     // 1..12
+	ReaderPercentile int            `json:"readerPercentile,omitempty"` // share of server users who finished fewer books (0..100), only when ≥ 3 users have data
+}
+
+// WrappedCount is a ranked name with a count.
+type WrappedCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+// ServerWrappedDTO is the server-wide year summary (managers).
+type ServerWrappedDTO struct {
+	Year           int            `json:"year"`
+	ActiveReaders  int            `json:"activeReaders"`
+	BooksFinished  int            `json:"booksFinished"`
+	BooksAdded     int            `json:"booksAddedToLibrary"`
+	Requests       int            `json:"requests"`
+	Downloads      int            `json:"downloads"`
+	MostRequested  []WrappedCount `json:"mostRequested"`  // titles, max 5
+	MostDownloaded []WrappedCount `json:"mostDownloaded"` // titles, max 5
+	TopGenres      []WrappedCount `json:"topGenres"`
+	Monthly        [12]int        `json:"monthly"` // books finished per month, all users
+}
+
+// NotificationDTO is an in-app notification for one user.
+type NotificationDTO struct {
+	ID        int64     `json:"id"`
+	Type      string    `json:"type"` // conversion.completed|conversion.failed|request.approved|request.declined|request.available
+	Title     string    `json:"title"`
+	Body      string    `json:"body,omitempty"`
+	Link      string    `json:"link,omitempty"` // SPA path, e.g. /book/ol%3AOL27482W
+	Read      bool      `json:"read"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // HistoryDTO is one history event.

@@ -1,6 +1,7 @@
 import type { BookDTO, MediaStatus, MediaType } from '../../api/types'
 
 export const bookPath = (foreignId: string) => `/book/${encodeURIComponent(foreignId)}`
+export const seriesPath = (foreignId: string) => `/series/${encodeURIComponent(foreignId)}`
 export const authorPath = (foreignId: string) => `/author/${encodeURIComponent(foreignId)}`
 
 export const authorNames = (book: BookDTO) => (book.authors ?? []).map((a) => a.name).join(', ')

@@ -1,8 +1,10 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -24,6 +26,7 @@ func (s *Server) registerActivityRoutes(mux *http.ServeMux) {
 	manage("GET /api/v1/wanted/missing", s.handleWantedMissing)
 	manage("GET /api/v1/blocklist", s.handleBlocklist)
 	manage("DELETE /api/v1/blocklist/{id}", s.handleDeleteBlocklist)
+	s.registerSeriesAcqRoutes(mux)
 }
 
 // handleQueue lists the downloads that are neither imported nor failed.
@@ -43,9 +46,13 @@ func (s *Server) handleQueue(w http.ResponseWriter, r *http.Request) {
 
 // downloadDTOs joins downloads with their media, book and client, in order.
 func (s *Server) downloadDTOs(ctx context.Context, downloads []store.Download) ([]model.DownloadDTO, error) {
-	mediaIDs := make([]int64, len(downloads))
-	for i := range downloads {
-		mediaIDs[i] = downloads[i].MediaID
+	covered, err := s.Store.DownloadMedia(ctx, downloads)
+	if err != nil {
+		return nil, err
+	}
+	var mediaIDs []int64
+	for _, ids := range covered {
+		mediaIDs = append(mediaIDs, ids...)
 	}
 	media, books, err := s.mediaBooks(ctx, mediaIDs)
 	if err != nil {
@@ -64,11 +71,29 @@ func (s *Server) downloadDTOs(ctx context.Context, downloads []store.Download) (
 		if j := slices.IndexFunc(clients, func(c store.DownloadClient) bool { return c.ID == d.DownloadClientID }); j >= 0 {
 			out[i].DownloadClient = clients[j].Name
 		}
-		if m, ok := media[d.MediaID]; ok {
-			out[i].BookID, out[i].MediaType = m.BookID, m.MediaType
-			if b := books[m.BookID]; b != nil {
-				out[i].BookTitle, out[i].CoverURL = b.Title, b.CoverURL
+		var pack []model.PackBook
+		series := ""
+		for _, id := range covered[d.ID] {
+			m, ok := media[id]
+			b := books[m.BookID]
+			if !ok || b == nil {
+				continue
 			}
+			if len(pack) == 0 {
+				out[i].MediaID, out[i].BookID, out[i].MediaType = m.ID, m.BookID, m.MediaType
+				out[i].BookTitle, out[i].CoverURL = b.Title, b.CoverURL
+				series = b.Series
+			}
+			pack = append(pack, model.PackBook{BookID: b.ID, MediaID: m.ID, Title: b.Title, Position: b.SeriesPosition})
+		}
+		if len(pack) > 1 {
+			slices.SortStableFunc(pack, func(a, b model.PackBook) int {
+				x, _ := strconv.ParseFloat(a.Position, 64)
+				y, _ := strconv.ParseFloat(b.Position, 64)
+				return cmp.Compare(x, y)
+			})
+			out[i].Books = pack
+			out[i].BookTitle = fmt.Sprintf("%s (%d books)", cmp.Or(series, out[i].BookTitle), len(pack))
 		}
 	}
 	return out, nil

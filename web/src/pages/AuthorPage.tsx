@@ -5,6 +5,7 @@ import { errorMessage } from '../api/client'
 import { useAuthor } from '../api/hooks'
 import { BookGrid } from '../components/book/BookGrid'
 import { EmptyState, Skeleton } from '../components/ui/feedback'
+import { imageSrc } from '../lib/imageSrc'
 
 export function AuthorPage() {
   const { foreignId = '' } = useParams()
@@ -26,7 +27,7 @@ export function AuthorPage() {
   return (
     <>
       <header className="mb-8 flex flex-col gap-6 sm:flex-row">
-        {author.imageUrl && <img src={author.imageUrl} alt="" className="size-40 shrink-0 rounded-full object-cover ring-1 ring-gray-700" />}
+        {author.imageUrl && <img src={imageSrc(author.imageUrl)} alt="" className="size-40 shrink-0 rounded-full object-cover ring-1 ring-gray-700" />}
         <div className="min-w-0">
           <h1 className="text-3xl font-bold text-white sm:text-4xl">{author.name}</h1>
           {lifespan && <p className="mt-1 text-sm text-gray-400">{lifespan}</p>}

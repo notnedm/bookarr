@@ -8,6 +8,7 @@ import { Checkbox } from '../ui/form'
 import { Modal } from '../ui/Modal'
 import { useToast } from '../ui/Toast'
 import { CoverImage } from './CoverImage'
+import { KindleCheckbox } from './KindleCheckbox'
 import { authorNames, isRequestable } from './util'
 
 interface RequestModalProps {
@@ -31,13 +32,19 @@ function RequestForm({ book, initial, onClose }: Omit<RequestModalProps, 'open'>
   const requestable = MEDIA_TYPES.filter((type) => isRequestable(book.media[type].status))
   const [selected, setSelected] = useState<MediaType[]>(() => (initial ? requestable.filter((t) => t === initial) : requestable))
   const [submitting, setSubmitting] = useState(false)
+  const [kindle, setKindle] = useState(false)
+  const ebook = selected.includes('ebook')
   const toast = useToast()
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setSubmitting(true)
     try {
-      const created = await api.post<RequestDTO[]>('requests', { foreignId: book.foreignId, mediaTypes: selected })
+      const created = await api.post<RequestDTO[]>('requests', {
+        foreignId: book.foreignId,
+        mediaTypes: selected,
+        kindle: kindle && ebook,
+      })
       toast.success(
         created.some((r) => r.status === 'pending') ? `Requested "${book.title}"` : `"${book.title}" was approved and is being fetched`,
       )
@@ -81,6 +88,7 @@ function RequestForm({ book, initial, onClose }: Omit<RequestModalProps, 'open'>
           )
         })}
       </div>
+      <KindleCheckbox checked={kindle} onChange={setKindle} disabled={!ebook} />
       <div className="mt-6 flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
           Cancel

@@ -75,6 +75,29 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadCache(t *testing.T) {
+	setenv(t, map[string]string{"BOOKARR__CACHE__IMAGEHOSTS": " Img.Example.org, *.cdn.example ,"})
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Cache.ImageMaxMB != 512 || !slices.Equal(c.Cache.ImageHosts, []string{"img.example.org", "*.cdn.example"}) {
+		t.Fatalf("cache = %+v", c.Cache)
+	}
+	if len(c.Warnings) != 0 {
+		t.Errorf("warnings = %q", c.Warnings)
+	}
+	for name, value := range map[string]string{
+		"BOOKARR__CACHE__IMAGEMAXMB": "0",
+		"BOOKARR__CACHE__IMAGEHOSTS": "https://example.org/x",
+	} {
+		setenv(t, map[string]string{name: value})
+		if _, err := Load(); err == nil {
+			t.Errorf("%s=%q accepted", name, value)
+		}
+	}
+}
+
 func TestLoadDownloadClients(t *testing.T) {
 	setenv(t, map[string]string{
 		"BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__KIND":       "transmission",

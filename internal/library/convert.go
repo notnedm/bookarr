@@ -18,11 +18,11 @@ import (
 	"github.com/notnedm/bookarr/internal/store"
 )
 
-// Reasons ConvertForKindle refuses to start.
+// Reasons EnqueueConversion refuses to start.
 var (
 	ErrKindleCompatible      = errors.New("a Kindle USB compatible file already exists")
 	ErrNoEPUB                = errors.New("there is no EPUB file to convert")
-	ErrConversionRunning     = errors.New("a conversion is already running")
+	ErrConversionRunning     = errors.New("a conversion is already queued or running")
 	ErrConversionUnavailable = errors.New("conversion is not available")
 )
 
@@ -54,20 +54,17 @@ type converter struct {
 	version    string
 	detectErr  error
 
-	// jobMu guards jobs, which holds running and failed conversions.
-	jobMu sync.Mutex
-	jobs  map[int64]conversionJob
-	// slot limits calibre to one process at a time.
-	slot chan struct{}
-}
+	// queueMu guards the cached queue state below (see queueState).
+	queueMu sync.Mutex
+	queue   map[int64]queueEntry
+	queueAt time.Time
 
-type conversionJob struct {
-	converting bool
-	lastError  string
+	wake    chan struct{}
+	workers sync.WaitGroup
 }
 
 func newConverter() converter {
-	return converter{jobs: make(map[int64]conversionJob), slot: make(chan struct{}, 1)}
+	return converter{wake: make(chan struct{}, 1)}
 }
 
 // calibreEnv keeps calibre headless and away from the user's home directory.
@@ -155,15 +152,16 @@ func (s *Service) KindleInfo(mediaID int64, files []store.MediaFile, conv store.
 	if len(files) == 0 {
 		return nil
 	}
-	s.convert.jobMu.Lock()
-	job := s.convert.jobs[mediaID]
-	s.convert.jobMu.Unlock()
-
-	info := &model.KindleInfo{Compatible: kindleCompatible(files), Converting: job.converting, Format: conv.KindleFormat}
+	job := s.queueState(context.Background())[mediaID]
+	info := &model.KindleInfo{Compatible: kindleCompatible(files), Format: conv.KindleFormat}
+	if job.status == model.ConversionQueued || job.status == model.ConversionRunning {
+		info.Converting, info.ConversionID = true, job.id
+		info.QueuePosition, info.Progress = job.position, job.progress
+	}
 	if info.Compatible {
 		return info
 	}
-	info.Error = job.lastError
+	info.Error = job.lastErr
 	if conv.Enabled && largestEPUB(files) != nil {
 		_, _, err := s.ConverterStatus(context.Background(), conv)
 		info.Convertible = err == nil
@@ -171,11 +169,9 @@ func (s *Service) KindleInfo(mediaID int64, files []store.MediaFile, conv store.
 	return info
 }
 
-func kindleCompatible(files []store.MediaFile) bool {
-	return slices.ContainsFunc(files, func(f store.MediaFile) bool {
-		return slices.Contains(model.KindleUSBFormats, f.Format)
-	})
-}
+func isKindleFile(f store.MediaFile) bool { return slices.Contains(model.KindleUSBFormats, f.Format) }
+
+func kindleCompatible(files []store.MediaFile) bool { return slices.ContainsFunc(files, isKindleFile) }
 
 func largestEPUB(files []store.MediaFile) *store.MediaFile {
 	var best *store.MediaFile
@@ -187,111 +183,81 @@ func largestEPUB(files []store.MediaFile) *store.MediaFile {
 	return best
 }
 
-// ConvertForKindle starts converting the media's largest EPUB to the
-// configured Kindle format in the background. Progress and failures show up in
-// KindleInfo.
-func (s *Service) ConvertForKindle(ctx context.Context, mediaID int64) error {
-	c := &s.convert
-	// Claim the media first so that two requests cannot both pass validation.
-	c.jobMu.Lock()
-	previous, known := c.jobs[mediaID]
-	if previous.converting {
-		c.jobMu.Unlock()
-		return ErrConversionRunning
-	}
-	c.jobs[mediaID] = conversionJob{converting: true}
-	c.jobMu.Unlock()
-
-	bin, format, err := s.checkConversion(ctx, mediaID)
-	if err != nil {
-		c.jobMu.Lock()
-		if known {
-			c.jobs[mediaID] = previous
-		} else {
-			delete(c.jobs, mediaID)
-		}
-		c.jobMu.Unlock()
-		return err
-	}
-
-	ctx = context.WithoutCancel(ctx)
-	go func() {
-		c.slot <- struct{}{}
-		defer func() { <-c.slot }()
-		source, err := s.runConversion(ctx, mediaID, bin, format)
-
-		c.jobMu.Lock()
-		defer c.jobMu.Unlock()
-		if err == nil {
-			delete(c.jobs, mediaID)
-			return
-		}
-		s.logger.Warn("library: conversion failed", "media", mediaID, "source", source, "error", err)
-		msg := err.Error()
-		if source != "" { // the error is shown to users who may not see paths
-			msg = strings.ReplaceAll(msg, filepath.Dir(source)+string(filepath.Separator), "")
-		}
-		c.jobs[mediaID] = conversionJob{lastError: msg}
-	}()
-	return nil
-}
-
-// checkConversion validates a request and returns the converter and format.
-func (s *Service) checkConversion(ctx context.Context, mediaID int64) (bin, format string, err error) {
+// checkConversion validates a request and returns the target format.
+func (s *Service) checkConversion(ctx context.Context, mediaID int64) (format string, err error) {
 	if _, err := s.st.GetMedia(ctx, mediaID); err != nil {
-		return "", "", err
+		return "", err
 	}
-	files, err := s.st.ListFiles(ctx, mediaID)
-	if err != nil {
-		return "", "", err
-	}
-	if kindleCompatible(files) {
-		return "", "", ErrKindleCompatible
-	}
-	if largestEPUB(files) == nil {
-		return "", "", ErrNoEPUB
-	}
-	conv, err := s.st.Conversion(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	if !conv.Enabled {
-		return "", "", fmt.Errorf("%w: conversion is disabled", ErrConversionUnavailable)
-	}
-	bin, _, err = s.ConverterStatus(ctx, conv)
-	if err != nil {
-		return "", "", fmt.Errorf("%w: %v", ErrConversionUnavailable, err)
-	}
-	return bin, conv.KindleFormat, nil
-}
-
-// runConversion converts into a temporary file and records the result. source
-// is the EPUB used, "" when none was picked.
-func (s *Service) runConversion(ctx context.Context, mediaID int64, bin, format string) (source string, err error) {
 	files, err := s.st.ListFiles(ctx, mediaID)
 	if err != nil {
 		return "", err
 	}
-	if kindleCompatible(files) { // imported while waiting for the slot
+	if kindleCompatible(files) {
+		return "", ErrKindleCompatible
+	}
+	if largestEPUB(files) == nil {
+		return "", ErrNoEPUB
+	}
+	conv, err := s.st.Conversion(ctx)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.converterFor(ctx, conv); err != nil {
+		return "", err
+	}
+	return conv.KindleFormat, nil
+}
+
+// converterFor returns the ebook-convert to run, or ErrConversionUnavailable.
+func (s *Service) converterFor(ctx context.Context, conv store.Conversion) (string, error) {
+	if !conv.Enabled {
+		return "", fmt.Errorf("%w: conversion is disabled", ErrConversionUnavailable)
+	}
+	bin, _, err := s.ConverterStatus(ctx, conv)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrConversionUnavailable, err)
+	}
+	return bin, nil
+}
+
+// runConversion converts into a temporary file, records the result and sets
+// job's file ids. source is the EPUB used, "" when none was picked.
+func (s *Service) runConversion(ctx context.Context, job *store.ConversionJob, progress func(percent int)) (source string, err error) {
+	files, err := s.st.ListFiles(ctx, job.MediaID)
+	if err != nil {
+		return "", err
+	}
+	// Imported while waiting in the queue.
+	if i := slices.IndexFunc(files, isKindleFile); i >= 0 {
+		job.ResultFileID = files[i].ID
 		return "", nil
 	}
 	epub := largestEPUB(files)
 	if epub == nil {
 		return "", ErrNoEPUB
 	}
-	source = epub.Path
+	conv, err := s.st.Conversion(ctx)
+	if err != nil {
+		return "", err
+	}
+	bin, err := s.converterFor(ctx, conv)
+	if err != nil {
+		return "", err
+	}
+	source, job.SourceFileID = epub.Path, epub.ID
 
 	// The extension tells ebook-convert the output format; the leading dot
 	// hides the file from library scans.
-	tmp := filepath.Join(filepath.Dir(source), ".bookarr-convert-"+rand.Text()+"."+format)
+	tmp := filepath.Join(filepath.Dir(source), ".bookarr-convert-"+rand.Text()+"."+job.Format)
 	defer os.Remove(tmp) // already renamed on success
-	if err := s.execConvert(ctx, bin, source, tmp); err != nil {
+	if err := s.execConvert(ctx, bin, source, tmp, progress); err != nil {
 		return source, err
 	}
-	return source, s.recordConversion(ctx, mediaID, source, tmp, format)
+	job.ResultFileID, err = s.recordConversion(ctx, job.MediaID, source, tmp, job.Format)
+	return source, err
 }
 
-func (s *Service) execConvert(ctx context.Context, bin, source, dst string) error {
+func (s *Service) execConvert(ctx context.Context, bin, source, dst string, progress func(percent int)) error {
 	ctx, cancel := context.WithTimeout(ctx, convertTimeout)
 	defer cancel()
 	dir, env := s.calibreEnv()
@@ -300,7 +266,8 @@ func (s *Service) execConvert(ctx context.Context, bin, source, dst string) erro
 	}
 	stderr := &tailBuffer{max: stderrTail}
 	cmd := exec.CommandContext(ctx, bin, source, dst)
-	cmd.Env = env
+	cmd.Env = append(env, "PYTHONUNBUFFERED=1") // progress as it happens
+	cmd.Stdout = &progressWriter{report: progress}
 	cmd.Stderr = stderr
 	cmd.Cancel = func() error { return cmd.Process.Kill() }
 	cmd.WaitDelay = killWait
@@ -318,36 +285,36 @@ func (s *Service) execConvert(ctx context.Context, bin, source, dst string) erro
 }
 
 // recordConversion moves tmp next to source and adds it to the media.
-func (s *Service) recordConversion(ctx context.Context, mediaID int64, source, tmp, format string) error {
+func (s *Service) recordConversion(ctx context.Context, mediaID int64, source, tmp, format string) (int64, error) {
 	s.diskMu.Lock()
 	defer s.diskMu.Unlock()
 	// The book or its EPUB may have been removed or replaced meanwhile.
 	m, err := s.st.GetMedia(ctx, mediaID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	files, err := s.st.ListFiles(ctx, mediaID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if !slices.ContainsFunc(files, func(f store.MediaFile) bool { return f.Path == source }) {
-		return errors.New("the EPUB was removed during the conversion")
+		return 0, errors.New("the EPUB was removed during the conversion")
 	}
 	info, err := os.Stat(tmp)
 	if err != nil || info.Size() == 0 {
-		return errors.New("ebook-convert produced no output")
+		return 0, errors.New("ebook-convert produced no output")
 	}
 	dst := strings.TrimSuffix(source, filepath.Ext(source)) + "." + format
 	owners, err := s.st.FileOwners(ctx, []string{dst})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if owner, ok := owners[dst]; ok && owner != mediaID {
-		return fmt.Errorf("destination %s belongs to another book", dst)
+		return 0, fmt.Errorf("destination %s belongs to another book", dst)
 	}
 	mm, err := s.st.MediaManagement(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if mode, ok := parseMode(mm.FileChmod); ok {
 		if err := os.Chmod(tmp, mode); err != nil {
@@ -355,15 +322,41 @@ func (s *Service) recordConversion(ctx context.Context, mediaID int64, source, t
 		}
 	}
 	if err := os.Rename(tmp, dst); err != nil {
-		return err
+		return 0, err
 	}
 	row := store.MediaFile{MediaID: mediaID, Path: dst, Size: info.Size(), Format: format}
 	if err := s.st.UpsertFile(ctx, &row); err != nil {
-		return err
+		return 0, err
 	}
 	s.addHistory(ctx, m.BookID, m.ID, m.MediaType, "converted", filepath.Base(dst),
 		map[string]any{"source": filepath.Base(source), "format": format})
-	return nil
+	return row.ID, nil
+}
+
+// progressWriter reports the "NN%" that starts ebook-convert's progress lines.
+// It keeps no line buffer.
+type progressWriter struct {
+	report         func(percent int)
+	value, digits  int
+	skipRestOfLine bool
+}
+
+func (w *progressWriter) Write(p []byte) (int, error) {
+	for _, c := range p {
+		switch {
+		case c == '\n' || c == '\r':
+			w.value, w.digits, w.skipRestOfLine = 0, 0, false
+		case w.skipRestOfLine:
+		case c >= '0' && c <= '9' && w.digits < 3:
+			w.value, w.digits = w.value*10+int(c-'0'), w.digits+1
+		default:
+			if c == '%' && w.digits > 0 && w.value <= 100 {
+				w.report(w.value)
+			}
+			w.skipRestOfLine = true
+		}
+	}
+	return len(p), nil
 }
 
 // tailBuffer keeps the last max bytes written to it.

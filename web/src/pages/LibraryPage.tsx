@@ -4,12 +4,18 @@ import { useInfiniteBooks } from '../api/hooks'
 import { Permission } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { BookGrid } from '../components/book/BookGrid'
+import { SeriesGrid } from '../components/book/SeriesGrid'
 import { PageHeader } from '../components/layout/PageHeader'
 import { buttonClasses } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/feedback'
 import { Select } from '../components/ui/form'
 
 const PAGE_SIZE = 40
+
+const VIEWS = [
+  ['books', 'Books'],
+  ['series', 'Series'],
+]
 
 const TYPE_CHIPS = [
   ['', 'All'],
@@ -24,8 +30,11 @@ export function LibraryPage() {
   const mediaType = params.get('mediaType') ?? ''
   const status = manager ? (params.get('status') ?? 'all') : 'available'
   const sort = params.get('sort') ?? 'title'
+  const view = params.get('view') === 'series' ? 'series' : 'books'
+  const page = Math.max(1, Number(params.get('page')) || 1)
 
   const { books, loadMore, ...grid } = useInfiniteBooks((i) => {
+    if (view === 'series') return null
     const query = new URLSearchParams({ status, sort, take: String(PAGE_SIZE), skip: String(i * PAGE_SIZE) })
     if (mediaType) query.set('mediaType', mediaType)
     return `library?${query}`
@@ -45,7 +54,20 @@ export function LibraryPage() {
   return (
     <>
       <PageHeader title="Library">
-        {manager && (
+        <div role="group" aria-label="View" className="flex rounded-md bg-gray-800 p-0.5 ring-1 ring-gray-700">
+          {VIEWS.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              onClick={() => setParams(value === 'books' ? {} : { view: value }, { replace: true })}
+              className={`rounded px-3 py-1.5 text-sm font-medium ${view === value ? 'bg-indigo-600 text-white' : 'text-gray-300 hover:text-white'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {view === 'books' && manager && (
           <Select aria-label="Status" value={status} onChange={(e) => set('status', e.target.value)}>
             <option value="all">All statuses</option>
             <option value="available">Available</option>
@@ -53,44 +75,52 @@ export function LibraryPage() {
             <option value="downloading">Downloading</option>
           </Select>
         )}
-        <Select aria-label="Sort by" value={sort} onChange={(e) => set('sort', e.target.value)}>
-          <option value="title">Title</option>
-          <option value="added">Recently added</option>
-          <option value="author">Author</option>
-        </Select>
+        {view === 'books' && (
+          <Select aria-label="Sort by" value={sort} onChange={(e) => set('sort', e.target.value)}>
+            <option value="title">Title</option>
+            <option value="added">Recently added</option>
+            <option value="author">Author</option>
+          </Select>
+        )}
       </PageHeader>
-      <div className="mb-4 flex gap-2">
-        {TYPE_CHIPS.map(([value, label]) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={mediaType === value}
-            onClick={() => set('mediaType', value)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-              mediaType === value ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white' : 'bg-gray-800 text-gray-300 ring-1 ring-gray-700 hover:bg-gray-700'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <BookGrid
-        books={books}
-        onLoadMore={loadMore}
-        {...grid}
-        empty={
-          <EmptyState
-            icon={BookOpenIcon}
-            title="No books here yet"
-            description="Books appear in the library once they're added or a request is fulfilled."
-            action={
-              <Link to="/" className={buttonClasses()}>
-                Discover books
-              </Link>
+      {view === 'series' ? (
+        <SeriesGrid page={page} onPageChange={(next) => set('page', String(next))} />
+      ) : (
+        <>
+          <div className="mb-4 flex gap-2">
+            {TYPE_CHIPS.map(([value, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={mediaType === value}
+                onClick={() => set('mediaType', value)}
+                className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+                  mediaType === value ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white' : 'bg-gray-800 text-gray-300 ring-1 ring-gray-700 hover:bg-gray-700'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <BookGrid
+            books={books}
+            onLoadMore={loadMore}
+            {...grid}
+            empty={
+              <EmptyState
+                icon={BookOpenIcon}
+                title="No books here yet"
+                description="Books appear in the library once they're added or a request is fulfilled."
+                action={
+                  <Link to="/" className={buttonClasses()}>
+                    Discover books
+                  </Link>
+                }
+              />
             }
           />
-        }
-      />
+        </>
+      )}
     </>
   )
 }

@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// cache is an LRU of raw response bodies bounded by entry count, total size and
-// age.
+// cache is an LRU of raw response bodies bounded by entry count and total size;
+// entries also expire individually.
 type cache struct {
 	mu         sync.Mutex
 	entries    map[string]*list.Element
@@ -15,7 +15,6 @@ type cache struct {
 	size       int
 	maxEntries int
 	maxBytes   int
-	ttl        time.Duration
 }
 
 type cacheEntry struct {
@@ -24,17 +23,16 @@ type cacheEntry struct {
 	expires time.Time
 }
 
-func newCache(maxEntries, maxBytes int, ttl time.Duration) *cache {
+func newCache(maxEntries, maxBytes int) *cache {
 	return &cache{
 		entries:    make(map[string]*list.Element),
 		maxEntries: maxEntries,
 		maxBytes:   maxBytes,
-		ttl:        ttl,
 	}
 }
 
 // get returns the cached body; callers must not modify it.
-func (c *cache) get(key string) ([]byte, bool) {
+func (c *cache) get(key string, now time.Time) ([]byte, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	el, ok := c.entries[key]
@@ -42,7 +40,7 @@ func (c *cache) get(key string) ([]byte, bool) {
 		return nil, false
 	}
 	e := el.Value.(*cacheEntry)
-	if time.Now().After(e.expires) {
+	if !now.Before(e.expires) {
 		c.remove(el)
 		return nil, false
 	}
@@ -50,7 +48,7 @@ func (c *cache) get(key string) ([]byte, bool) {
 	return e.data, true
 }
 
-func (c *cache) put(key string, data []byte) {
+func (c *cache) put(key string, data []byte, expires time.Time) {
 	n := len(key) + len(data)
 	if n > c.maxBytes {
 		return
@@ -60,7 +58,7 @@ func (c *cache) put(key string, data []byte) {
 	if el, ok := c.entries[key]; ok {
 		c.remove(el)
 	}
-	c.entries[key] = c.order.PushFront(&cacheEntry{key, data, time.Now().Add(c.ttl)})
+	c.entries[key] = c.order.PushFront(&cacheEntry{key, data, expires})
 	c.size += n
 	for c.order.Len() > c.maxEntries || c.size > c.maxBytes {
 		c.remove(c.order.Back())

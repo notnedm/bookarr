@@ -21,7 +21,7 @@ const hcBookQuery = `query Book($id: Int!) {
     id title subtitle description release_date release_year pages rating ratings_count
     image { url }
     contributions { author { name } }
-    book_series { position series { name } }
+    book_series { position series { id name } }
     editions(limit: 20, order_by: {users_count: desc}) { isbn_10 isbn_13 language { code2 } }
   }
 }`
@@ -75,7 +75,62 @@ func (d *hcDocument) work(id string) model.Work {
 	return w
 }
 
-func (s *Service) hcPost(ctx context.Context, cfg Config, query string, vars map[string]any, noCache bool, dst any) error {
+// hcSeriesRef is a book's membership of a series.
+type hcSeriesRef struct {
+	Position json.Number `json:"position"`
+	Series   struct {
+		ID   json.Number `json:"id"`
+		Name string      `json:"name"`
+	} `json:"series"`
+}
+
+func (r *hcSeriesRef) apply(w *model.Work) {
+	w.Series, w.SeriesPosition = r.Series.Name, normPosition(r.Position.String())
+	if r.Series.ID != "" && r.Series.Name != "" {
+		w.SeriesForeignID = hcSeriesPrefix + r.Series.ID.String()
+	}
+}
+
+// hcBookRow is a row of the books table.
+type hcBookRow struct {
+	hcDocument
+	Contributions []struct {
+		Author *struct {
+			Name string `json:"name"`
+		} `json:"author"`
+	} `json:"contributions"`
+	BookSeries []hcSeriesRef `json:"book_series"`
+	Editions   []struct {
+		ISBN10   string `json:"isbn_10"`
+		ISBN13   string `json:"isbn_13"`
+		Language *struct {
+			Code string `json:"code2"`
+		} `json:"language"`
+	} `json:"editions"`
+}
+
+// candidate maps b; want picks the displayed language.
+func (b *hcBookRow) candidate(id string, want []string) *candidate {
+	w := b.work(id)
+	for _, c := range b.Contributions {
+		if c.Author != nil {
+			w.Authors = append(w.Authors, model.AuthorRef{Name: c.Author.Name})
+		}
+	}
+	var isbns, langs []string
+	for _, e := range b.Editions {
+		isbns = append(isbns, e.ISBN13, e.ISBN10)
+		if e.Language != nil {
+			langs = append(langs, e.Language.Code)
+		}
+	}
+	langs = normLangs(langs)
+	w.Language = pickLanguage(langs, want)
+	return newCandidate(srcHardcover, w, isbns, langs)
+}
+
+// hcPost runs a GraphQL query under q's cache policy.
+func (s *Service) hcPost(ctx context.Context, cfg Config, query string, vars map[string]any, q searchQuery, dst any) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 	if err != nil {
 		return err
@@ -84,7 +139,9 @@ func (s *Service) hcPost(ctx context.Context, cfg Config, query string, vars map
 	if scheme, rest, ok := strings.Cut(key, " "); ok && strings.EqualFold(scheme, "Bearer") {
 		key = strings.TrimSpace(rest)
 	}
-	return s.fetch(ctx, request{url: s.hcURL, body: body, auth: "Bearer " + key, noCache: noCache}, dst)
+	r := q.request(s.hcURL)
+	r.body, r.auth = body, "Bearer "+key
+	return s.fetch(ctx, r, dst)
 }
 
 func (s *Service) hcSearch(ctx context.Context, cfg Config, q searchQuery) ([]*candidate, error) {
@@ -100,17 +157,12 @@ func (s *Service) hcSearch(ctx context.Context, cfg Config, q searchQuery) ([]*c
 					Hits []struct {
 						Document struct {
 							hcDocument
-							ID             json.Number `json:"id"`
-							AuthorNames    []string    `json:"author_names"`
-							ISBNs          []string    `json:"isbns"`
-							SeriesNames    []string    `json:"series_names"`
-							Genres         []string    `json:"genres"`
-							FeaturedSeries *struct {
-								Position json.Number `json:"position"`
-								Series   struct {
-									Name string `json:"name"`
-								} `json:"series"`
-							} `json:"featured_series"`
+							ID             json.Number  `json:"id"`
+							AuthorNames    []string     `json:"author_names"`
+							ISBNs          []string     `json:"isbns"`
+							SeriesNames    []string     `json:"series_names"`
+							Genres         []string     `json:"genres"`
+							FeaturedSeries *hcSeriesRef `json:"featured_series"`
 						} `json:"document"`
 					} `json:"hits"`
 				} `json:"results"`
@@ -118,7 +170,7 @@ func (s *Service) hcSearch(ctx context.Context, cfg Config, q searchQuery) ([]*c
 		} `json:"data"`
 	}
 	vars := map[string]any{"query": text, "perPage": min(q.limit, hcMaxResults)}
-	if err := s.hcPost(ctx, cfg, hcSearchQuery, vars, q.noCache, &res); err != nil {
+	if err := s.hcPost(ctx, cfg, hcSearchQuery, vars, q, &res); err != nil {
 		return nil, err
 	}
 	hits := res.Data.Search.Results.Hits
@@ -134,7 +186,7 @@ func (s *Service) hcSearch(ctx context.Context, cfg Config, q searchQuery) ([]*c
 		}
 		w.Genres = firstN(d.Genres, maxGenres)
 		if f := d.FeaturedSeries; f != nil && f.Series.Name != "" {
-			w.Series, w.SeriesPosition = f.Series.Name, f.Position.String()
+			f.apply(&w)
 		} else {
 			w.Series = first(d.SeriesNames)
 		}
@@ -154,53 +206,25 @@ func (s *Service) hcBook(ctx context.Context, cfg Config, id string) (*candidate
 	var res struct {
 		hcErrors
 		Data struct {
-			Books []struct {
-				hcDocument
-				Contributions []struct {
-					Author *struct {
-						Name string `json:"name"`
-					} `json:"author"`
-				} `json:"contributions"`
-				BookSeries []struct {
-					Position json.Number `json:"position"`
-					Series   struct {
-						Name string `json:"name"`
-					} `json:"series"`
-				} `json:"book_series"`
-				Editions []struct {
-					ISBN10   string `json:"isbn_10"`
-					ISBN13   string `json:"isbn_13"`
-					Language *struct {
-						Code string `json:"code2"`
-					} `json:"language"`
-				} `json:"editions"`
-			} `json:"books"`
+			Books []hcBookRow `json:"books"`
 		} `json:"data"`
 	}
-	if err := s.hcPost(ctx, cfg, hcBookQuery, map[string]any{"id": n}, false, &res); err != nil {
+	if err := s.hcPost(ctx, cfg, hcBookQuery, map[string]any{"id": n}, searchQuery{class: classWork}, &res); err != nil {
 		return nil, err
 	}
 	if len(res.Data.Books) == 0 {
 		return nil, ErrNotFound
 	}
 	b := &res.Data.Books[0]
-	w := b.work(id)
-	for _, c := range b.Contributions {
-		if c.Author != nil {
-			w.Authors = append(w.Authors, model.AuthorRef{Name: c.Author.Name})
+	c := b.candidate(id, nil)
+	// The primary series is the first one that places the book.
+	for i := range b.BookSeries {
+		if i == 0 || b.BookSeries[i].Position != "" {
+			b.BookSeries[i].apply(&c.w)
+			if b.BookSeries[i].Position != "" {
+				break
+			}
 		}
 	}
-	if len(b.BookSeries) > 0 {
-		w.Series, w.SeriesPosition = b.BookSeries[0].Series.Name, b.BookSeries[0].Position.String()
-	}
-	var isbns, langs []string
-	for _, e := range b.Editions {
-		isbns = append(isbns, e.ISBN13, e.ISBN10)
-		if e.Language != nil {
-			langs = append(langs, e.Language.Code)
-		}
-	}
-	langs = normLangs(langs)
-	w.Language = pickLanguage(langs, nil)
-	return newCandidate(srcHardcover, w, isbns, langs), nil
+	return c, nil
 }

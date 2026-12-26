@@ -4,12 +4,17 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 interface Toast {
   id: number
   kind: 'success' | 'error'
-  message: string
+  title?: string
+  message?: string
+  /** A button, or a download link when href is set. */
+  action?: { label: string; onClick?: () => void; href?: string }
 }
 
 interface ToastApi {
   success: (message: string) => void
   error: (message: string) => void
+  /** A titled toast with an optional action; stays longer. */
+  notify: (toast: Omit<Toast, 'id'>) => void
 }
 
 const ToastContext = createContext<ToastApi | null>(null)
@@ -28,12 +33,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), [])
 
   const toastApi = useMemo<ToastApi>(() => {
-    const push = (kind: Toast['kind'], message: string) => {
+    const push = (toast: Omit<Toast, 'id'>) => {
       const id = ++nextId.current
-      setToasts((list) => [...list.slice(1 - MAX_TOASTS), { id, kind, message }])
-      setTimeout(() => dismiss(id), kind === 'error' ? 8000 : 4000)
+      setToasts((list) => [...list.slice(1 - MAX_TOASTS), { id, ...toast }])
+      setTimeout(() => dismiss(id), toast.title || toast.kind === 'error' ? 8000 : 4000)
     }
-    return { success: (m) => push('success', m), error: (m) => push('error', m) }
+    return { success: (message) => push({ kind: 'success', message }), error: (message) => push({ kind: 'error', message }), notify: push }
   }, [dismiss])
 
   return (
@@ -47,7 +52,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             ) : (
               <ExclamationCircleIcon className="size-5 shrink-0 text-red-400" />
             )}
-            <p className="min-w-0 flex-1 break-words text-gray-200">{toast.message}</p>
+            <div className="min-w-0 flex-1 break-words text-gray-200">
+              {toast.title && <p className="font-semibold text-white">{toast.title}</p>}
+              {toast.message && <p>{toast.message}</p>}
+              {toast.action &&
+                (toast.action.href ? (
+                  <a href={toast.action.href} download onClick={() => dismiss(toast.id)} className="mt-1 inline-block font-medium text-indigo-400 hover:underline">
+                    {toast.action.label}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismiss(toast.id)
+                      toast.action?.onClick?.()
+                    }}
+                    className="mt-1 font-medium text-indigo-400 hover:underline"
+                  >
+                    {toast.action.label}
+                  </button>
+                ))}
+            </div>
             <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss" className="text-gray-500 hover:text-gray-200">
               <XMarkIcon className="size-4" />
             </button>

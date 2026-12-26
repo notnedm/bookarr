@@ -20,6 +20,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	s.registerFileRoutes(mux)
 	s.registerProwlarrRoutes(mux)
 	s.registerOIDCRoutes(mux)
+	s.registerLiveRoutes(mux)
+	s.registerSeriesRoutes(mux)
+	s.registerShelfRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")

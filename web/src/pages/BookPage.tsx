@@ -6,14 +6,17 @@ import { useBook } from '../api/hooks'
 import { MEDIA_LABELS, MEDIA_TYPES, Permission, type MediaType } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { ManageBook } from '../components/admin/ManageBook'
+import { CollectionPanel } from '../components/book/CollectionPanel'
 import { ContentPanel } from '../components/book/ContentPanel'
 import { CoverImage } from '../components/book/CoverImage'
 import { RequestModal } from '../components/book/RequestModal'
-import { authorPath, isRequestable, publishedYear } from '../components/book/util'
+import { ShelfDetails, ShelfMenu } from '../components/shelf/ShelfMenu'
+import { authorPath, isRequestable, publishedYear, seriesPath } from '../components/book/util'
 import { Badge, StatusBadge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { EmptyState, Skeleton } from '../components/ui/feedback'
 import { languageName } from '../components/ui/format'
+import { imageSrc } from '../lib/imageSrc'
 
 export function BookPage() {
   const { foreignId = '' } = useParams()
@@ -39,11 +42,26 @@ export function BookPage() {
     publishedYear(book),
     book.pageCount ? `${book.pageCount} pages` : undefined,
     book.language ? languageName(book.language) : undefined,
-    book.series ? `${book.series}${book.seriesPosition ? ` #${book.seriesPosition}` : ''}` : undefined,
   ].filter(Boolean)
 
+  const parts = book.collection ?? []
+  const seriesName =
+    book.series && book.seriesForeignId ? (
+      <Link to={seriesPath(book.seriesForeignId)} className="font-medium text-indigo-400 hover:underline">
+        {book.series}
+      </Link>
+    ) : (
+      book.series
+    )
+  const seriesLine = seriesName && (
+    <>
+      {book.seriesPosition && `Book ${book.seriesPosition} in `}
+      {seriesName}
+    </>
+  )
+
   const details: [string, ReactNode][] = [
-    ['Series', book.series && `${book.series}${book.seriesPosition ? ` (book ${book.seriesPosition})` : ''}`],
+    ['Series', seriesLine],
     ['Published', book.publishedDate],
     ['Publisher', book.publisher],
     ['Language', book.language && languageName(book.language)],
@@ -52,13 +70,13 @@ export function BookPage() {
   ]
 
   const authors = book.authors ?? []
-  const canRequest = can(Permission.Request) && MEDIA_TYPES.some((t) => isRequestable(book.media[t].status))
+  const canRequest = !parts.length && can(Permission.Request) && MEDIA_TYPES.some((t) => isRequestable(book.media[t].status))
 
   return (
     <article className="mx-auto max-w-6xl">
       {book.coverUrl && (
         <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-[28rem] overflow-hidden">
-          <img src={book.coverUrl} alt="" className="size-full scale-110 object-cover opacity-30 blur-2xl" />
+          <img src={imageSrc(book.coverUrl)} alt="" className="size-full scale-110 object-cover opacity-30 blur-2xl" />
           <div className="absolute inset-0 bg-gradient-to-b from-gray-900/60 to-gray-900" />
         </div>
       )}
@@ -91,6 +109,7 @@ export function BookPage() {
               </Fragment>
             ))}
           </p>
+          {seriesLine && <p className="mt-1 text-gray-300">{seriesLine}</p>}
           <p className="mt-1 text-sm text-gray-400">{meta.join(' · ')}</p>
           {!!book.rating && (
             <p className="mt-1 flex items-center justify-center gap-1 text-sm text-gray-400 sm:justify-start">
@@ -100,13 +119,20 @@ export function BookPage() {
             </p>
           )}
         </div>
-        {canRequest && (
-          <Button size="lg" onClick={() => setRequest({ open: true })}>
-            <PlusIcon />
-            Request
-          </Button>
-        )}
+        <div className="flex flex-wrap justify-center gap-2">
+          <ShelfMenu book={book} />
+          {canRequest && (
+            <Button size="lg" onClick={() => setRequest({ open: true })}>
+              <PlusIcon />
+              Request
+            </Button>
+          )}
+        </div>
       </header>
+
+      <ShelfDetails key={book.foreignId} book={book} />
+
+      {parts.length > 0 && <CollectionPanel key={book.foreignId} book={book} parts={parts} />}
 
       <div className="mt-8 grid gap-4 md:grid-cols-2">
         {MEDIA_TYPES.map((type) => (
@@ -140,7 +166,7 @@ export function BookPage() {
         </dl>
       </div>
 
-      {can(Permission.ManageLibrary) && <ManageBook key={book.foreignId} book={book} />}
+      {can(Permission.ManageLibrary) && (!parts.length || book.id !== undefined) && <ManageBook key={book.foreignId} book={book} />}
 
       <RequestModal book={book} open={request.open} initial={request.initial} onClose={() => setRequest((r) => ({ ...r, open: false }))} />
     </article>

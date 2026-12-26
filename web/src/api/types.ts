@@ -37,6 +37,10 @@ export interface Work {
   pageCount?: number
   series?: string
   seriesPosition?: string
+  /** "hc:series:<id>" | "audible:series:<asin>" | "name:<series>|<surname>" */
+  seriesForeignId?: string
+  /** Parts of an omnibus / box set edition, in order. */
+  collection?: WorkRef[]
   isbn10?: string
   isbn13?: string
   genres?: string[]
@@ -120,14 +124,93 @@ export interface MediaInfoDTO {
 export interface KindleInfo {
   compatible: boolean
   convertible: boolean
+  /** A conversion is queued or running. */
   converting: boolean
   /** Configured conversion target. */
   format: string
   error?: string
+  conversionId?: number
+  /** 1-based while queued. */
+  queuePosition?: number
+  /** 0..1 while running. */
+  progress?: number
 }
+
+export interface WorkRef {
+  foreignId: string
+  title: string
+  position?: string
+  coverUrl?: string
+}
+
+export interface SeriesStats {
+  total: number
+  available: number
+  missing: number
+}
+
+export interface SeriesDTO {
+  id?: number
+  foreignId: string
+  name: string
+  description?: string
+  authors: AuthorRef[] | null
+  coverUrl?: string
+  books: BookDTO[]
+  stats: Partial<Record<MediaType, SeriesStats>>
+}
+
+export interface PackBook {
+  bookId: number
+  mediaId: number
+  title: string
+  position?: string
+}
+
+export type ConversionStatus = 'queued' | 'running' | 'completed' | 'failed'
+
+export interface ConversionDTO {
+  id: number
+  bookId: number
+  mediaId: number
+  bookTitle: string
+  coverUrl?: string
+  format: string
+  status: ConversionStatus
+  queuePosition?: number
+  progress: number
+  error?: string
+  fileId?: number
+  requestedBy?: UserDTO
+  createdAt: string
+  finishedAt?: string
+}
+
+export interface NotificationDTO {
+  id: number
+  type: 'conversion.completed' | 'conversion.failed' | 'request.approved' | 'request.declined' | 'request.available' | string
+  title: string
+  body?: string
+  /** SPA path. */
+  link?: string
+  read: boolean
+  createdAt: string
+}
+
+/** Server-sent event types on GET api/v1/events. */
+export type LiveEventType =
+  | 'conversion.queued'
+  | 'conversion.progress'
+  | 'conversion.completed'
+  | 'conversion.failed'
+  | 'notification'
+  | 'request.updated'
+  | 'download.updated'
 
 export interface BookDTO extends Work {
   id?: number
+  /** The signed-in user's shelf state. */
+  shelf?: ShelfEntry
   media: Record<MediaType, MediaInfoDTO>
   addedAt?: string
 }
@@ -165,6 +248,8 @@ export interface RequestDTO {
   mediaType: MediaType
   status: RequestStatus
   note?: string
+  /** Ebook: queue a Kindle conversion once imported. */
+  kindle?: boolean
   book: BookDTO
   requestedBy: UserDTO
   modifiedBy?: UserDTO
@@ -188,6 +273,8 @@ export interface DownloadDTO {
   mediaId: number
   mediaType: MediaType
   bookTitle: string
+  /** Set for packs (more than one book). */
+  books?: PackBook[]
   coverUrl?: string
   title: string
   indexer: string
@@ -208,6 +295,8 @@ export interface ReleaseDTO extends Release {
   accepted: boolean
   rejections: string[] | null
   score: number
+  isPack?: boolean
+  books?: PackBook[]
 }
 
 export interface HistoryDTO {
@@ -448,4 +537,64 @@ export interface BlocklistItem {
   indexer: string
   reason: string
   createdAt: string
+}
+
+export type ShelfStatus = 'want' | 'reading' | 'finished'
+
+export interface ShelfEntry {
+  status: ShelfStatus
+  mediaType?: MediaType
+  /** 1..5; absent = unrated. */
+  rating?: number
+  addedAt: string
+  startedAt?: string
+  finishedAt?: string
+}
+
+export interface ShelfItemDTO extends ShelfEntry {
+  book: BookDTO
+}
+
+export interface WrappedCount {
+  name: string
+  count: number
+}
+
+export interface WrappedDTO {
+  year: number
+  user: UserDTO
+  booksFinished: number
+  ebooksFinished: number
+  audiobooksFinished: number
+  pagesRead: number
+  minutesListened: number
+  booksAddedToShelf: number
+  requests: number
+  downloads: number
+  averageRating?: number
+  topAuthors: WrappedCount[] | null
+  topGenres: WrappedCount[] | null
+  topSeries: WrappedCount[] | null
+  /** Books finished per month, January first. */
+  monthly: number[]
+  firstBook?: ShelfItemDTO
+  lastBook?: ShelfItemDTO
+  longestBook?: ShelfItemDTO
+  favouriteBooks: ShelfItemDTO[] | null
+  oldestBook?: ShelfItemDTO
+  busiestMonth?: number
+  readerPercentile?: number
+}
+
+export interface ServerWrappedDTO {
+  year: number
+  activeReaders: number
+  booksFinished: number
+  booksAddedToLibrary: number
+  requests: number
+  downloads: number
+  mostRequested: WrappedCount[] | null
+  mostDownloaded: WrappedCount[] | null
+  topGenres: WrappedCount[] | null
+  monthly: number[]
 }

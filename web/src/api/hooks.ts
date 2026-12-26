@@ -29,13 +29,8 @@ export const useAuthMethodEnabled = (method: AuthMethod) => useStatus().data?.au
 
 export const useBook = (foreignId: string) =>
   useSWR<BookDTO>(`book/${encodeURIComponent(foreignId)}`, {
-    // Keep conversion state and download progress fresh while something is in flight.
-    refreshInterval: (book) => {
-      if (!book) return 0
-      const media = Object.values(book.media)
-      if (media.some((m) => m.kindle?.converting)) return 3000
-      return media.some((m) => m.status === 'processing') ? 10_000 : 0
-    },
+    // Keep download progress fresh while something is in flight.
+    refreshInterval: (book) => (book && Object.values(book.media).some((m) => m.status === 'processing') ? 10_000 : 0),
   })
 
 export const useAuthor = (foreignId: string) => useSWR<AuthorDetail>(`author/${encodeURIComponent(foreignId)}`)

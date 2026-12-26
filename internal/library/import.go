@@ -36,6 +36,14 @@ func (s *Service) target(ctx context.Context, mediaID int64) (importTarget, erro
 // media's root folder and returns how many were imported. Files it replaces
 // (all previous audiobook files, or ebooks of the same format) are removed.
 func (s *Service) ImportDownload(ctx context.Context, mediaID int64, localPath string) (int, error) {
+	n, err := s.importDownload(ctx, mediaID, localPath)
+	if err == nil && n > 0 {
+		s.AfterImport(context.WithoutCancel(ctx), mediaID)
+	}
+	return n, err
+}
+
+func (s *Service) importDownload(ctx context.Context, mediaID int64, localPath string) (int, error) {
 	s.diskMu.Lock()
 	defer s.diskMu.Unlock()
 	t, err := s.target(ctx, mediaID)
@@ -50,6 +58,14 @@ func (s *Service) ImportDownload(ctx context.Context, mediaID int64, localPath s
 // like a download. The filesystem root, anything that is or contains a root
 // folder, and the data directory are refused.
 func (s *Service) ManualImport(ctx context.Context, path string, mediaID int64) (int, error) {
+	n, err := s.manualImport(ctx, path, mediaID)
+	if err == nil && n > 0 {
+		s.AfterImport(context.WithoutCancel(ctx), mediaID)
+	}
+	return n, err
+}
+
+func (s *Service) manualImport(ctx context.Context, path string, mediaID int64) (int, error) {
 	if !filepath.IsAbs(path) {
 		return 0, fmt.Errorf("import path %q must be absolute", path)
 	}
@@ -221,34 +237,47 @@ func (s *Service) checkSources(ctx context.Context, mediaID int64, files []diskF
 
 // organise transfers the files at source into the library. diskMu is held.
 func (s *Service) organise(ctx context.Context, t importTarget, source string) (int, error) {
-	m := t.media
-	found, err := collect(source, m.MediaType)
+	found, err := collect(source, t.media.MediaType)
 	if err != nil {
 		return 0, fmt.Errorf("reading %s: %w", source, err)
 	}
+	return s.organiseFiles(ctx, t, source, found)
+}
+
+// importPlan is where the files of one import would go.
+type importPlan struct {
+	mm    store.MediaManagement
+	root  *store.RootFolder
+	dest  string     // the book's folder
+	found []diskFile // files to import; dsts[i] is where found[i] goes
+	names []string
+	dsts  []string
+}
+
+// plan resolves destinations without touching the disk or the database, so
+// t need not be stored yet.
+func (s *Service) plan(ctx context.Context, t importTarget, source string, found []diskFile) (p importPlan, err error) {
+	m := t.media
 	if m.MediaType == model.MediaEbook {
 		if found, err = s.pickEbooks(ctx, m, found); err != nil {
-			return 0, err
+			return p, err
 		}
 	}
 	if len(found) == 0 {
-		return 0, fmt.Errorf("no %s files found in %s", m.MediaType, source)
-	}
-	if err := s.checkSources(ctx, m.ID, found); err != nil {
-		return 0, err
+		return p, fmt.Errorf("no %s files found in %s", m.MediaType, source)
 	}
 
 	mm, err := s.st.MediaManagement(ctx)
 	if err != nil {
-		return 0, err
+		return p, err
 	}
 	root, err := s.rootFor(ctx, m)
 	if err != nil {
-		return 0, err
+		return p, err
 	}
 	// Creating a missing root would fill the wrong disk when a mount is gone.
 	if info, err := os.Stat(root.Path); err != nil || !info.IsDir() {
-		return 0, fmt.Errorf("root folder %s is not accessible", root.Path)
+		return p, fmt.Errorf("root folder %s is not accessible", root.Path)
 	}
 
 	folderTmpl, fileTmpl := mm.EbookFolder, mm.EbookFile
@@ -272,11 +301,31 @@ func (s *Service) organise(ctx context.Context, t importTarget, source string) (
 		names = originalNames(found)
 	}
 
-	transfers := make([]transfer, len(found))
 	dsts := make([]string, len(found))
+	for i := range found {
+		dsts[i] = filepath.Join(dest, filepath.FromSlash(names[i]))
+	}
+	return importPlan{mm: mm, root: root, dest: dest, found: found, names: names, dsts: dsts}, nil
+}
+
+// organiseFiles transfers found, files of the media's type below source, into
+// the library. diskMu is held.
+func (s *Service) organiseFiles(ctx context.Context, t importTarget, source string, found []diskFile) (int, error) {
+	m := t.media
+	p, err := s.plan(ctx, t, source, found)
+	if err != nil {
+		return 0, err
+	}
+	found, dest, dsts, names, mm, root := p.found, p.dest, p.dsts, p.names, p.mm, p.root
+	if err := s.checkSources(ctx, m.ID, found); err != nil {
+		return 0, err
+	}
+	// From here files move: a shutdown or a gone client must not leave them
+	// unrecorded.
+	ctx = context.WithoutCancel(ctx)
+	transfers := make([]transfer, len(found))
 	sources := make(map[string]int, len(found))
 	for i, f := range found {
-		dsts[i] = filepath.Join(dest, filepath.FromSlash(names[i]))
 		transfers[i] = transfer{src: f.path, dst: dsts[i]}
 		sources[f.path] = i
 	}

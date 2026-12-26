@@ -21,9 +21,20 @@ type Config struct {
 	APIKey    string // BOOKARR__AUTH__APIKEY, "" = generated on first boot and stored
 	DevMode   bool   // BOOKARR__APP__DEV: CORS for the vite dev server on :5173
 	Env       *Env   // settings overrides and provisioning
-	Warnings  []string
-	Auth      AuthConfig // BOOKARR__AUTH__METHOD / __METHODS (docs/ARCHITECTURE.md §12.1)
-	OIDC      OIDCConfig // BOOKARR__OIDC__*
+	// Conversion holds the process settings of the Kindle conversion queue.
+	Conversion struct {
+		Concurrency int // BOOKARR__CONVERSION__CONCURRENCY, default 1, max 4
+	}
+	Warnings []string
+	Auth     AuthConfig // BOOKARR__AUTH__METHOD / __METHODS (docs/ARCHITECTURE.md §12.1)
+	OIDC     OIDCConfig // BOOKARR__OIDC__*
+	Cache    CacheConfig
+}
+
+// CacheConfig bounds the third-party image cache.
+type CacheConfig struct {
+	ImageMaxMB int      // BOOKARR__CACHE__IMAGEMAXMB, default 512
+	ImageHosts []string // BOOKARR__CACHE__IMAGEHOSTS: extra hosts to proxy, "name" or "*.suffix"
 }
 
 // Authentication methods.
@@ -91,6 +102,10 @@ func Load() (Config, error) {
 	if c.DevMode, err = vars.takeBool("BOOKARR__APP__DEV", false); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
+	// Taken before parseEnv, which reads BOOKARR__CONVERSION__* as settings.
+	if c.Conversion.Concurrency, err = vars.takeInt("BOOKARR__CONVERSION__CONCURRENCY", 1, 1, 4); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":
 	default:
@@ -109,6 +124,19 @@ func Load() (Config, error) {
 	}
 	if c.APIKey != "" && len(c.APIKey) < minAPIKeyLength {
 		return Config{}, fmt.Errorf("config: BOOKARR__AUTH__APIKEY: must be at least %s characters", strconv.Itoa(minAPIKeyLength))
+	}
+	if c.Cache.ImageMaxMB, err = vars.takeInt("BOOKARR__CACHE__IMAGEMAXMB", 512, 1, 1<<20); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	for _, host := range strings.Split(vars.take("BOOKARR__CACHE__IMAGEHOSTS", ""), ",") {
+		host = strings.ToLower(strings.TrimSpace(host))
+		if host == "" {
+			continue
+		}
+		if name := strings.TrimPrefix(host, "*."); name == "" || strings.ContainsAny(name, "*/:?#@ ") {
+			return Config{}, fmt.Errorf("config: BOOKARR__CACHE__IMAGEHOSTS: %q is not a host name", host)
+		}
+		c.Cache.ImageHosts = append(c.Cache.ImageHosts, host)
 	}
 	if c.Auth, c.OIDC, err = parseAuth(vars); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)

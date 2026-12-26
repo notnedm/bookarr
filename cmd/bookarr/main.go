@@ -22,6 +22,8 @@ import (
 	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/config"
 	"github.com/notnedm/bookarr/internal/db"
+	"github.com/notnedm/bookarr/internal/events"
+	"github.com/notnedm/bookarr/internal/imagecache"
 	"github.com/notnedm/bookarr/internal/jobs"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/metadata"
@@ -85,6 +87,13 @@ func run() error {
 		return err
 	}
 	meta := metadata.New(metadata.Config(metaSettings), hc, logger)
+	meta.SetStore(store.MetadataCache{St: st})
+	images := imagecache.New(st, hc, imagecache.Options{
+		Dir:        filepath.Join(cfg.DataDir, "cache", "images"),
+		MaxBytes:   int64(cfg.Cache.ImageMaxMB) << 20,
+		ExtraHosts: cfg.Cache.ImageHosts,
+	}, logger)
+	hub := events.New()
 	plexSettings, err := st.Plex(ctx)
 	if err != nil {
 		return err
@@ -93,18 +102,21 @@ func run() error {
 	lib := library.New(st, meta, logger)
 	lib.ConverterDataDir = cfg.DataDir
 	lib.DataDir = cfg.DataDir
+	lib.ConversionConcurrency = cfg.Conversion.Concurrency
 	acq := acquisition.New(st, lib, hc, logger)
+	acq.Events = hub
 
 	prowlarr := prowlarrsync.New(st, hc, logger)
 
-	scheduler, err := newScheduler(ctx, st, lib, acq, prowlarr, logger)
+	scheduler, err := newScheduler(ctx, st, lib, acq, prowlarr, images, logger)
 	if err != nil {
 		return err
 	}
 
 	apiServer := api.New(api.Deps{
 		Store: st, Config: cfg, Logger: logger, HTTPClient: hc, Jobs: scheduler,
-		Metadata: meta, Plex: plexClient, Library: lib, Acquisition: acq, Prowlarr: prowlarr, Version: version,
+		Metadata: meta, Plex: plexClient, Library: lib, Acquisition: acq, Prowlarr: prowlarr,
+		Events: hub, Images: images, Version: version,
 	})
 	server := &http.Server{
 		Addr:    listenAddr(cfg),
@@ -114,6 +126,10 @@ func run() error {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
+	// Open event streams would otherwise hold Shutdown until its timeout.
+	server.RegisterOnShutdown(apiServer.CloseStreams)
+	// After Handler(), which sets lib.Events and lib.Notify.
+	lib.StartConversions(ctx)
 
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
@@ -144,6 +160,7 @@ func run() error {
 		server.Close()
 	}
 	apiServer.Close(10 * time.Second) // before the deferred database close
+	lib.WaitConversions()
 	select {
 	case <-jobsDone:
 	case <-shutdownCtx.Done():
@@ -211,7 +228,7 @@ func newUUID() string {
 // newScheduler registers the background jobs and ties their last-run state to
 // the job_runs table.
 func newScheduler(ctx context.Context, st *store.Store, lib *library.Service, acq *acquisition.Service,
-	prowlarr *prowlarrsync.Service, logger *slog.Logger) (*jobs.Scheduler, error) {
+	prowlarr *prowlarrsync.Service, images *imagecache.Cache, logger *slog.Logger) (*jobs.Scheduler, error) {
 	settings, err := st.Acquisition(ctx)
 	if err != nil {
 		return nil, err
@@ -251,6 +268,10 @@ func newScheduler(ctx context.Context, st *store.Store, lib *library.Service, ac
 		interval(settings.MissingSearchHours, time.Hour, 12*time.Hour), acq.SearchMissing)
 	s.Register("prowlarr", "Prowlarr indexer sync",
 		interval(prowlarrSettings.SyncIntervalMinutes, time.Minute, time.Hour), prowlarr.Job)
+	s.Register("cache", "Cache cleanup", 24*time.Hour, func(ctx context.Context) error {
+		return errors.Join(images.Evict(ctx), st.PurgeMetadataCache(ctx),
+			st.PurgeNotifications(ctx, time.Now().Add(-90*24*time.Hour)))
+	})
 	s.Register("refresh", "Refresh metadata", 24*time.Hour, func(ctx context.Context) error {
 		ids, err := st.StaleBookIDs(ctx, time.Now().Add(-7*24*time.Hour), 200)
 		if err != nil {

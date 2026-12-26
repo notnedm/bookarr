@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/metadata"
@@ -16,6 +18,22 @@ import (
 
 const discoverPageSize = 20
 
+const (
+	// libraryMetadataTTL is how long a library book's stored metadata is served
+	// without refreshing it.
+	libraryMetadataTTL = 7 * 24 * time.Hour
+	bookRefreshTimeout = 2 * time.Minute
+)
+
+// refreshing holds the bookRefresh keys under way, so that repeated views of a
+// stale book start one refresh.
+var refreshing sync.Map
+
+type bookRefresh struct {
+	server *Server
+	bookID int64
+}
+
 func (s *Server) registerDiscoverRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/discover/trending", auth.RequireUser(s.handleTrending))
 	mux.HandleFunc("GET /api/v1/discover/subject/{subject}", auth.RequireUser(s.handleSubject))
@@ -23,6 +41,7 @@ func (s *Server) registerDiscoverRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/search", auth.RequireUser(s.handleSearch))
 	mux.HandleFunc("GET /api/v1/book/{foreignId}", auth.RequireUser(s.handleBook))
 	mux.HandleFunc("GET /api/v1/author/{foreignId}", auth.RequireUser(s.handleAuthor))
+	s.registerImageRoutes(mux)
 }
 
 func pageNumber(r *http.Request) int {
@@ -130,27 +149,38 @@ func (s *Server) handleRecentlyAdded(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, model.Page[model.BookDTO]{Results: dtos, Total: len(dtos)})
 }
 
+// handleBook answers library books from the database, refreshing stale ones in
+// the background, and everything else from the metadata providers.
 func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	foreignID := r.PathValue("foreignId")
+	local, err := s.Store.GetBookByForeignID(ctx, foreignID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	if local != nil {
+		media, err := s.Store.MediaByBookIDs(ctx, []int64{local.ID})
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if len(media[local.ID]) > 0 {
+			if local.RefreshedAt == nil || time.Since(*local.RefreshedAt) > libraryMetadataTTL {
+				s.refreshInBackground(local.ID)
+			}
+			s.writeLocalBook(w, r, local)
+			return
+		}
+	}
 	work, err := s.Metadata.Get(ctx, foreignID)
 	if err != nil {
-		// Books already in the library stay viewable without the providers.
-		local, lerr := s.Store.GetBookByForeignID(ctx, foreignID)
-		if errors.Is(lerr, store.ErrNotFound) {
+		// Stored books stay viewable without the providers.
+		if local == nil {
 			s.failUpstream(w, r, "Metadata lookup failed", err)
 			return
 		}
-		if lerr != nil {
-			s.fail(w, r, lerr)
-			return
-		}
-		dto, derr := s.bookDTOByID(ctx, local.ID, currentUser(r))
-		if derr != nil {
-			s.fail(w, r, derr)
-			return
-		}
-		writeJSON(w, http.StatusOK, dto)
+		s.writeLocalBook(w, r, local)
 		return
 	}
 	books, err := s.bookDTOs(ctx, []model.Work{*work}, currentUser(r))
@@ -159,6 +189,28 @@ func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, books[0])
+}
+
+func (s *Server) writeLocalBook(w http.ResponseWriter, r *http.Request, b *store.Book) {
+	books, err := s.libraryDTOs(r.Context(), []store.Book{*b}, currentUser(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, books[0])
+}
+
+func (s *Server) refreshInBackground(bookID int64) {
+	key := bookRefresh{s, bookID}
+	if _, busy := refreshing.LoadOrStore(key, struct{}{}); busy {
+		return
+	}
+	s.runBackground(bookRefreshTimeout, func(ctx context.Context) {
+		defer refreshing.Delete(key)
+		if err := s.Library.RefreshBook(ctx, bookID); err != nil {
+			s.Logger.Warn("background metadata refresh failed", "bookId", bookID, "error", err)
+		}
+	})
 }
 
 func (s *Server) handleAuthor(w http.ResponseWriter, r *http.Request) {

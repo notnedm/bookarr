@@ -17,6 +17,7 @@ type Request struct {
 	Note        string
 	RequestedBy int64
 	ModifiedBy  int64 // 0 = never modified
+	Kindle      bool  // ebook: queue a Kindle conversion once imported
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -40,10 +41,10 @@ type RequestCounts struct {
 	Total     int `json:"total"`
 }
 
-const requestCols = `id, book_id, media_type, status, note, requested_by, COALESCE(modified_by,0), created_at, updated_at`
+const requestCols = `id, book_id, media_type, status, note, requested_by, COALESCE(modified_by,0), kindle, created_at, updated_at`
 
 func scanRequest(r scanner, q *Request) error {
-	return r.Scan(&q.ID, &q.BookID, &q.MediaType, &q.Status, &q.Note, &q.RequestedBy, &q.ModifiedBy,
+	return r.Scan(&q.ID, &q.BookID, &q.MediaType, &q.Status, &q.Note, &q.RequestedBy, &q.ModifiedBy, &q.Kindle,
 		timeCol{&q.CreatedAt}, timeCol{&q.UpdatedAt})
 }
 
@@ -51,9 +52,10 @@ func scanRequest(r scanner, q *Request) error {
 func (s *Store) CreateRequest(ctx context.Context, r *Request) error {
 	stamp(&r.CreatedAt)
 	r.UpdatedAt = r.CreatedAt
-	id, err := insert(ctx, s.DB, `INSERT INTO requests(book_id, media_type, status, note, requested_by, modified_by, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?)`,
-		r.BookID, r.MediaType, r.Status, r.Note, r.RequestedBy, nullID(r.ModifiedBy), formatTime(r.CreatedAt), formatTime(r.UpdatedAt))
+	id, err := insert(ctx, s.DB, `INSERT INTO requests(book_id, media_type, status, note, requested_by, modified_by, kindle, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?)`,
+		r.BookID, r.MediaType, r.Status, r.Note, r.RequestedBy, nullID(r.ModifiedBy), r.Kindle,
+		formatTime(r.CreatedAt), formatTime(r.UpdatedAt))
 	r.ID = id
 	return err
 }

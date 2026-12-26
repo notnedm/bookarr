@@ -1,5 +1,6 @@
 import {
   ArrowDownTrayIcon,
+  BookmarkIcon,
   BookOpenIcon,
   Cog6ToothIcon,
   InboxStackIcon,
@@ -13,6 +14,7 @@ export const MAIN_NAV = [
   { to: '/', label: 'Discover', icon: SparklesIcon },
   { to: '/search', label: 'Search', icon: MagnifyingGlassIcon },
   { to: '/library', label: 'Library', icon: BookOpenIcon },
+  { to: '/watchlist', label: 'Watchlist', icon: BookmarkIcon },
   { to: '/requests', label: 'Requests', icon: InboxStackIcon },
 ]
 

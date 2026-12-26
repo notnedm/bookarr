@@ -166,7 +166,10 @@ func TestGrabLabelsDownload(t *testing.T) {
 	}
 }
 
-type fakeImporter struct{ paths []string }
+type fakeImporter struct {
+	importer
+	paths []string
+}
 
 func (i *fakeImporter) ImportDownload(_ context.Context, _ int64, path string) (int, error) {
 	i.paths = append(i.paths, path)

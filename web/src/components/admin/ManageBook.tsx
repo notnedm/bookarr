@@ -253,7 +253,7 @@ function MediaCard({ book, bookId, type, history }: MediaCardProps) {
         )}
       </div>
 
-      <ReleasesModal bookId={bookId} type={type} open={interactive} onClose={() => setInteractive(false)} />
+      <ReleasesModal path={path} type={type} open={interactive} onClose={() => setInteractive(false)} />
       <ConfirmDialog
         open={!!deleting}
         title="Delete file"

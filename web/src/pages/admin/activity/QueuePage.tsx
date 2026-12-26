@@ -7,8 +7,9 @@ import type { DownloadDTO } from '../../../api/types'
 import { Loadable } from '../../../components/admin/Loadable'
 import { useAction } from '../../../components/admin/useAction'
 import { CoverImage } from '../../../components/book/CoverImage'
-import { MediaPill, ProtocolPill, StatusBadge } from '../../../components/ui/Badge'
-import { Button } from '../../../components/ui/Button'
+import { PackBooks } from '../../../components/book/PackBooks'
+import { Badge, MediaPill, ProtocolPill, StatusBadge } from '../../../components/ui/Badge'
+import { Button, buttonClasses } from '../../../components/ui/Button'
 import { EmptyState, ProgressBar } from '../../../components/ui/feedback'
 import { Checkbox } from '../../../components/ui/form'
 import { formatBytes, formatDuration } from '../../../components/ui/format'
@@ -56,6 +57,7 @@ export function QueuePage() {
                       <MediaPill type={download.mediaType} />
                       <ProtocolPill protocol={download.protocol} />
                       <StatusBadge status={download.status} />
+                      {download.books && <Badge color="purple">{download.books.length} books</Badge>}
                       {download.error && (
                         <span title={download.error} aria-label={download.error}>
                           <ExclamationCircleIcon className="size-5 text-red-400" />
@@ -63,6 +65,11 @@ export function QueuePage() {
                       )}
                     </div>
                     <p className="text-sm break-all text-gray-400">{download.title}</p>
+                    {download.books && (
+                      <div className="flex flex-wrap gap-1">
+                        <PackBooks books={download.books} />
+                      </div>
+                    )}
                     <ProgressBar value={download.progress} />
                     <p className="text-xs text-gray-500">
                       {Math.round(download.progress * 100)}% of {formatBytes(download.size)}
@@ -72,6 +79,11 @@ export function QueuePage() {
                       {download.indexer && ` · ${download.indexer}`}
                     </p>
                     {download.error && <p className="text-xs break-words text-red-300">{download.error}</p>}
+                    {(download.status === 'importBlocked' || (download.status === 'completed' && download.books)) && (
+                      <Link to={`/activity/queue/${download.id}/import`} className={buttonClasses('secondary', 'sm', 'border-amber-500! bg-amber-500! text-gray-900! hover:bg-amber-400!')}>
+                        Review import
+                      </Link>
+                    )}
                   </div>
                   <Button variant="ghost" size="sm" className="self-start" aria-label={`Remove ${download.title}`} onClick={() => ask(download)}>
                     <TrashIcon />

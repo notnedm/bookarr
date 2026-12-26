@@ -49,8 +49,16 @@ type Service struct {
 	logger *slog.Logger
 	cache  *cache
 
-	mu  sync.RWMutex
-	cfg Config
+	mu    sync.RWMutex
+	cfg   Config
+	gen   string // fingerprint of cfg, part of every cache key
+	store Store
+
+	// Hosts that answered 429/503, with the time they may be asked again.
+	coolMu   sync.Mutex
+	cooldown map[string]time.Time
+
+	now func() time.Time // overridden by tests
 
 	// Provider endpoints, overridden by tests. An empty audibleBase derives
 	// the host from Config.AudibleRegion.
@@ -68,18 +76,21 @@ func New(cfg Config, hc *http.Client, logger *slog.Logger) *Service {
 	return &Service{
 		hc:     hc,
 		logger: logger,
-		cache:  newCache(cacheEntries, cacheBytes, cacheTTL),
+		cache:  newCache(cacheEntries, cacheBytes),
 		cfg:    cfg,
+		gen:    generation(cfg),
+		now:    time.Now,
 		olBase: "https://openlibrary.org",
 		gbBase: "https://www.googleapis.com/books/v1",
 		hcURL:  "https://api.hardcover.app/v1/graphql",
 	}
 }
 
-// SetConfig replaces the configuration and drops cached responses.
+// SetConfig replaces the configuration. Responses cached under other settings
+// are no longer used.
 func (s *Service) SetConfig(cfg Config) {
 	s.mu.Lock()
-	s.cfg = cfg
+	s.cfg, s.gen = cfg, generation(cfg)
 	s.mu.Unlock()
 	s.cache.clear()
 }
@@ -96,7 +107,16 @@ type searchQuery struct {
 	text, title, author, isbn string
 	langs                     []string // normalised; nil means any
 	limit                     int
+	class                     cacheClass // zero means classSearch
 	noCache                   bool
+}
+
+// request applies the query's cache policy to a provider call.
+func (q searchQuery) request(url string) request {
+	if q.class.name == "" {
+		q.class = classSearch
+	}
+	return request{url: url, class: q.class, noCache: q.noCache}
 }
 
 type provider struct {
@@ -143,8 +163,22 @@ func (s *Service) Search(ctx context.Context, q Query) ([]model.Work, error) {
 		// merged list yields stable pages.
 		limit: page * limit,
 	}
-	cfg := s.config()
+	clusters, err := s.searchClusters(ctx, s.config(), sq)
+	if err != nil {
+		return nil, err
+	}
+	start := min((page-1)*limit, len(clusters))
+	end := min(start+limit, len(clusters))
+	works := make([]model.Work, 0, end-start)
+	for _, cl := range clusters[start:end] {
+		works = append(works, cl.work())
+	}
+	return works, nil
+}
 
+// searchClusters asks every enabled provider and groups the language-allowed
+// answers by book, best first.
+func (s *Service) searchClusters(ctx context.Context, cfg Config, sq searchQuery) ([]*cluster, error) {
 	lists := make([][]*candidate, len(providers))
 	errs := make([]error, len(providers))
 	var wg sync.WaitGroup
@@ -195,17 +229,12 @@ func (s *Service) Search(ctx context.Context, q Query) ([]model.Work, error) {
 			}
 		}
 	}
-	start := min((page-1)*limit, len(m.clusters))
-	end := min(start+limit, len(m.clusters))
-	works := make([]model.Work, 0, end-start)
-	for _, cl := range m.clusters[start:end] {
-		works = append(works, cl.work())
-	}
-	return works, nil
+	return m.clusters, nil
 }
 
 // Get returns the full record for foreignID, merged with matches from the other
-// enabled providers and enriched with Audible audiobook details.
+// enabled providers and enriched with Audible audiobook details and, for
+// omnibus editions, the works they collect.
 func (s *Service) Get(ctx context.Context, foreignID string) (*model.Work, error) {
 	prefix, id, ok := strings.Cut(foreignID, ":")
 	if !ok {
@@ -262,6 +291,10 @@ func (s *Service) Get(ctx context.Context, foreignID string) (*model.Work, error
 		}
 	}
 	w := cl.work()
+	w.Collection = s.collection(ctx, cfg, &w)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return &w, nil
 }
 
@@ -279,6 +312,7 @@ func (s *Service) findMatch(ctx context.Context, cfg Config, p provider, want *c
 		queries = append(queries, searchQuery{title: main, author: want.w.Authors[0].Name, limit: 10})
 	}
 	for _, q := range queries {
+		q.class = classWork
 		if lang != "" {
 			q.langs = []string{lang}
 		}
@@ -372,7 +406,6 @@ func paging(page, limit int) (int, int) {
 
 const (
 	requestTimeout = 10 * time.Second
-	cacheTTL       = 6 * time.Hour
 	cacheEntries   = 1000
 	cacheBytes     = 16 << 20
 )

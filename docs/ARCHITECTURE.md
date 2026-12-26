@@ -546,3 +546,73 @@ Config struct additions: `Auth struct{ Method string; Methods []string }`, `OIDC
 - Acquisition: releases are sent to the enabled client of their protocol with the lowest priority value; a usenet release is rejected with "no usenet download client configured" only when no enabled sabnzbd client exists; seeders rules apply to torrents only. Usenet grab: `FetchNZB(release.DownloadURL)` then `Add{NZB, Name}`. Queue/import/remote-path mapping identical to torrents; `removeOnImport` on a usenet client removes the job from SABnzbd history after a successful import (SABnzbd keeps the completed files; clean them with SABnzbd's own settings or scripts).
 - Prowlarr sync: `includeUsenet` defaults to `true`; usenet indexers are synced as `newznab` kind with base `{url}/{id}/`.
 - Download client JSON gains `apiKey` (masked like `password`); kind validation accepts `sabnzbd`.
+
+## 14. Series, collections and packs (migration 0003)
+
+### 14.1 Metadata
+- `Work.Series`/`SeriesPosition` stay the primary series; `Work.SeriesForeignID` identifies it: `hc:series:<id>` (Hardcover), `audible:series:<asin>` (Audible), else `name:<normalised series name>|<first-author surname>`.
+- `metadata.Service.Series(ctx, foreignID string, languages []string) (*model.SeriesDetail, error)` returns the series' works ordered by numeric position (non-numeric last, then title), deduplicated, language-filtered, `ErrNotFound` when unknown. Hardcover series query when available; Audible series (product relationships) for `audible:series:`; `name:` falls back to searching by series name + author across providers and keeping works whose series name matches.
+- Collections: a work is a collection (omnibus/box set) when its title splits on ` / `, `; `, ` & ` into ≥ 2 parts that each match another work by the same author, or contains trilogy/box set/omnibus/collection/"books 1-3"/"complete series" wording and resolves to positions of a known series. `Get` fills `Work.Collection` (ordered `WorkRef`s with foreign ids of the parts). Search results are not enriched (too slow).
+
+### 14.2 Library
+- Tables `series`, `book_series` (0003). `library.AddBook`/`RefreshBook` upsert the series from `Work.SeriesForeignID`/`Series` and link the book with its position. Collections are never added to the library themselves; their parts are.
+- `BookDTO` (via `Work`) exposes `seriesForeignId` and `collection`.
+
+### 14.3 HTTP
+| Method & path | Auth | Body → Response |
+|---|---|---|
+| GET /series/{foreignId} | U | → `SeriesDTO` (live metadata merged with library state; `id` set when known locally) |
+| GET /library/series?take=&skip= | U (non-managers: series with an available book) | → `Page<SeriesDTO>` (books trimmed to library books) |
+| POST /requests/batch | REQUEST | `{foreignIds: [], mediaTypes: [], kindle?: bool}` → `RequestDTO[]` (skips media already available/requested instead of 409; used by "Request series" and collection pages) |
+| GET /library/series/{id}/media/{mediaType}/releases | MANAGE_LIBRARY | → `ReleaseDTO[]` with `isPack` + `books` (series/pack search) |
+| POST /library/series/{id}/media/{mediaType}/search | MANAGE_LIBRARY | → 202 (automatic series search) |
+| POST /library/series/{id}/media/{mediaType}/grab | MANAGE_LIBRARY | `{guid, indexerId}` → `DownloadDTO` |
+| GET /queue/{id}/files | MANAGE_LIBRARY | → `ImportReview` (§14.5) |
+| POST /queue/{id}/import/preview | MANAGE_LIBRARY | `{assignments}` → `{items: [{path, destination, conflict?}], errors: []}` |
+| POST /queue/{id}/import | MANAGE_LIBRARY | `{assignments: [{path, mediaType, mediaId? \| foreignId?}]}` → 204; unassigned files are left untouched |
+
+### 14.4 Packs (acquisition)
+- `parser.ParsePack(title) Pack{IsPack bool; Complete bool; From, To int; Titles []string}`: detects trilogy/box set/omnibus/collection/complete series, `Books 1-3`/`#1-3`/`1-3` ranges, and multiple titles joined by `,` `&` `+` `/` ` and `.
+- `acquisition.SearchSeries(ctx, seriesID, mediaType) ([]model.ReleaseDTO, error)`: queries indexers with series name + author (and each missing book title when few), evaluates each release against the series' library media of that type: a pack covers the books whose titles appear in the release title, or whose positions fall in its range, or all of them when `Complete`; single-book releases map to their book. A pack must cover ≥ 2 books with ≥ 1 of them missing to be accepted; the usual profile rules (format, language, size scaled by covered books) apply.
+- `GrabSeriesCached` creates one `downloads` row (`media_id` = first covered media) plus `download_media` rows for every covered media, and sets each covered media to downloading.
+- Import of a pack (`library.ImportPack(ctx, downloadID, localPath, mediaIDs)`): assign files to books by matching normalised book titles and position numbers against file and folder names (audiobooks: per-book folders or numbered files; ebooks: one file per format per book); assigned books are imported exactly like single downloads; when any covered book gets no file the download becomes `importBlocked` with "Some books could not be matched — use Manual import" and the UI offers `GET/POST /queue/{id}/files|import`.
+- `SearchMissing`: for series with ≥ 2 missing monitored media of one type, run the series search first and grab the best accepted pack; remaining missing books fall back to per-book search.
+
+## 15. Caching
+
+- **Images**: `GET /api/v1/img?u=<absolute https URL>` (RequireUser; cookies are sent with `<img>`) proxies and caches third-party images. Host allowlist: `covers.openlibrary.org`, `books.google.com`, `books.googleusercontent.com`, `assets.hardcover.app`, `m.media-amazon.com`, `images-na.ssl-images-amazon.com`, `plex.tv`, `*.plex.tv`, plus `BOOKARR__CACHE__IMAGEHOSTS` (comma list); others → 400. Only `image/*` responses ≤ 10 MiB are stored; bytes under `<configDir>/cache/images/<hash[:2]>/<hash>`; metadata in `image_cache`. Response: `Cache-Control: private, max-age=604800`, `ETag` = hash. TTL: 30 days for non-library images (refetched after); images referenced by library books (`books.cover_url`, audiobook cover) never expire and are never evicted. LRU eviction of other images by `accessed_at` when the total exceeds `BOOKARR__CACHE__IMAGEMAXMB` (default 512). Concurrent misses for one URL share one fetch. Upstream failure with a stale copy → serve stale. The SPA routes every external image through this endpoint (`imageSrc(url)` helper).
+- **Metadata**: `metadata.Service` gets a persistent second-level cache (`metadata.Store` interface `{Get(ctx, key) ([]byte, bool); Set(ctx, key, value []byte, ttl time.Duration)}` implemented on `store.Store` over `metadata_cache`) behind the in-memory LRU. TTLs: work detail 7 d, series/author 7 d, search 6 h, subject 24 h, trending 1 h, Audible enrichment 7 d. A `cache` job (daily) deletes expired rows.
+- **Library first**: `GET /book/{foreignId}` for a library book whose `refreshed_at` is younger than 7 days answers from the database immediately; older ones answer from the database and refresh in the background (`runBackground`). Non-library books use metadata (cached).
+
+## 16. Kindle conversion queue, events and notifications
+
+- **Queue**: `POST /library/{id}/media/ebook/convert` enqueues a `conversions` row (status queued, requested_by = caller; API-key system principal stores NULL) instead of starting immediately; 409 when a job for that media is queued/running or a compatible file exists. A single worker (`BOOKARR__CONVERSION__CONCURRENCY`, default 1, max 4) runs jobs FIFO; at startup `running` jobs return to `queued`. Progress is parsed from `ebook-convert` output lines starting with `NN%` (0..1). `KindleInfo` adds `conversionId`, `queuePosition` (1-based among queued), `progress`.
+- **Requests with Kindle**: `POST /requests` and `/requests/batch` accept `kindle: true` (ebook media only; stored in `requests.kindle`). When an ebook import completes and the media has no Kindle USB format, every approved/available request with `kindle` for it causes one conversion to be queued (requested_by = the requester; deduplicated per media).
+- `GET /conversions?status=&mine=1` (U: own jobs; MANAGE_LIBRARY: all) → `ConversionDTO[]` (active first, then last 50 finished). `DELETE /conversions/{id}` cancels a queued job (owner or MANAGE_LIBRARY) → 204; running jobs 409.
+- **Events (SSE)**: `GET /api/v1/events` (RequireUser) is a `text/event-stream`; heartbeat comment every 25 s; `event:` = type, `data:` = JSON. Delivered to the affected user, plus to every MANAGE_LIBRARY user for `conversion.*` and `download.*`. Types: `conversion.queued|progress|completed|failed` (`ConversionDTO`; progress throttled to ≥ 1 % steps or 2 s), `notification` (`NotificationDTO`), `request.updated` (`RequestDTO`), `download.updated` (`{id, status, progress, mediaIds}`, managers; sent when a download is created, changes status, moves ≥ 1 % (at most every 2 s) or is removed with status `removed`). In-process hub `internal/events` (`Hub.Publish(Event)`, `Hub.Subscribe(userID, perms) (<-chan Event, cancel)`; bounded per-subscriber buffer 64, slow subscribers drop events, never block publishers).
+- **Notifications**: table `notifications`; created (and pushed as `notification` events) for: conversion completed ("Kindle copy of <title> is ready", link to the book) / failed, request approved / declined (with reason) / available ("<title> is ready to download", one per media type) — to the requester. `GET /notifications?take=&skip=` → `Page<NotificationDTO>` + header/field `unread`; `GET /notifications/unread-count` → `{count}`; `POST /notifications/read` `{ids?: [], all?: bool}` → 204. Kept 90 days (cleanup in the `cache` job).
+
+### 14.5 Pack import review (Hunger Games trilogy case)
+
+A completed pack (or any blocked download) is reviewed file by file and split into the right library items:
+
+- `ImportReview = {downloadId, title, seriesId?, mediaType, files: [ReviewFile], candidates: [Candidate]}`.
+  - `ReviewFile = {path (relative to the download root), name, size, format, mediaType, group?: string (top-level folder for multi-file audiobooks — all files of a group go to one book), suggestion?: {key, confidence 0..1, reason}}`.
+  - `Candidate = {key ("media:<id>" or "work:<foreignId>"), bookId?, mediaId?, foreignId, title, position?, inLibrary bool, coverUrl?}` — every book of the pack's series (library books first, then the series' other works from metadata), plus the books the download already covers.
+- Suggestions: same matcher as automatic pack import (normalised titles, `Book N`/`#N`/leading numbers vs positions); confidence ≥ 0.8 is pre-selected in the UI, lower is shown as "suggested".
+- `POST /queue/{id}/import/preview` resolves destinations with the media-management naming templates (`<root>/<folder template>/<file template>` incl. `{ - Part 00}` numbering inside a group) and flags conflicts (destination exists and belongs to another media, two groups → one book of the same format).
+- `POST /queue/{id}/import`: a `foreignId` not yet in the library is added first (`library.AddBook`, that media type monitored, default profile/root folder, metadata from `metadata.Get`), then each book's assigned files are imported exactly like a normal download (hardlink/copy/move per import mode, renamed/moved into the expected structure, `media_files` rows, book metadata refreshed, `AfterImport` hooks → notifications / Kindle queue). The download becomes `imported` when every file group is assigned or explicitly skipped (`assignments` omit skipped paths; send `skip: [path]` to mark them), otherwise stays `importBlocked` with the remaining files listed.
+
+## 17. Reading shelf (watchlist) and Bookarr Wrapped (migration 0004)
+
+- **Shelf** (`user_books`): per user and work (`book_foreign_id`), status `want` | `reading` | `finished`, optional `mediaType` (how they read it), `rating` 1–5, timestamps. Metadata (title, first author, cover, page count, audiobook duration, genres, series, published date) is snapshotted on every upsert from the library book when present, else `metadata.Get`; `book_id` links the library row when one exists (kept in sync by `library.AddBook`, which links existing shelf rows with the same foreign id / matched work).
+  - Transitions: → `reading` sets `started_at` (if unset); → `finished` sets `finished_at` (now unless given; keeps `started_at`); → `want` clears both. Users may edit `startedAt`/`finishedAt` (past dates only, finished ≥ started).
+- **Downloads log** (`download_events`): `GET /files/{id}/download` and `/library/{id}/media/{t}/download` record one row per successful request by a real user (not Range continuations: only when the request has no `Range` header or `Range: bytes=0-`).
+- **HTTP** (all U, own data only):
+  - `GET /me/shelf?status=want|reading|finished&sort=updated|added|title&take=&skip=` → `Page<ShelfItemDTO>`; `GET /me/shelf/counts` → `{want, reading, finished}`.
+  - `PUT /me/shelf/{foreignId}` `{status, mediaType?, rating?, startedAt?, finishedAt?}` → `ShelfItemDTO`; `DELETE /me/shelf/{foreignId}` → 204.
+  - `BookDTO.shelf` = the caller's `ShelfEntry` (batched in `bookDTOs`/`libraryDTOs`, one query per batch).
+  - `GET /me/wrapped/{year}` → `WrappedDTO` (finished_at within the year in the server's time zone (`TZ`); requests/downloads/shelf adds by their timestamps); `GET /wrapped/{year}` (MANAGE_USERS) → `ServerWrappedDTO` (aggregates only, no per-user names).
+  - `GET /users/{id}/wrapped/{year}` is NOT provided (privacy).
+- **Notifications**: when a media becomes available, users with that work on their shelf as `want`/`reading` who did not request it get `watchlist.available` ("<Title> from your watchlist is now available", link to the book) — sent from `library.AfterImport`.
+- **UI**: bookmark toggle on book cards and the book page ("Want to read"), status menu (Want to read / Reading / Finished + 1–5 stars + dates) on the book page; sidebar "Watchlist" page with tabs Want to read / Reading / Finished and counts; "Wrapped" page `/wrapped/:year` (story-style full-screen cards: total books, pages, hours listened, top authors/genres/series, monthly bar chart, first/last/longest/favourite books, percentile) linked from the Watchlist page always and promoted by a dismissible banner on Discover from 1 December to 15 January (for the year just ending); managers also see a "Server Wrapped" view.

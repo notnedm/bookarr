@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { imageSrc } from '../../lib/imageSrc'
 
 interface CoverImageProps {
   src?: string
@@ -18,7 +19,7 @@ export function CoverImage({ src, title, className = '' }: CoverImageProps) {
   }
   return (
     <img
-      src={src}
+      src={imageSrc(src)}
       alt={title}
       loading="lazy"
       decoding="async"

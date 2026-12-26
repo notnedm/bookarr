@@ -107,7 +107,9 @@ export function ContentPanel({ book, type, onRequest }: ContentPanelProps) {
         ) : null}
 
         {isRequestable(media.status) &&
-          (can(Permission.Request) ? (
+          (book.collection?.length ? (
+            <p className="text-sm text-gray-500">Request the books in this edition individually.</p>
+          ) : can(Permission.Request) ? (
             <Button className="w-full" onClick={() => onRequest(type)}>
               <PlusIcon />
               {media.status === 'declined' ? 'Request again' : 'Request'}

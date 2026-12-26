@@ -223,9 +223,6 @@ func (cl *cluster) work() model.Work {
 		fill(&w.OpenLibraryID, o.OpenLibraryID)
 		fill(&w.GoogleID, o.GoogleID)
 		fill(&w.HardcoverID, o.HardcoverID)
-		if w.Series == "" {
-			w.Series, w.SeriesPosition = o.Series, o.SeriesPosition
-		}
 		// Audiobook editions have their own publisher, date and ISBN.
 		if m.src == srcAudible {
 			continue
@@ -260,6 +257,17 @@ func (cl *cluster) work() model.Work {
 		}
 	}
 	w.Description, w.CoverURL = description, cover
+	// Providers with stable series IDs come first.
+series:
+	for _, src := range []source{srcHardcover, srcAudible, srcOpenLibrary, srcGoogle} {
+		for _, m := range members {
+			if m.src == src && m.w.Series != "" {
+				w.Series, w.SeriesPosition, w.SeriesForeignID = m.w.Series, m.w.SeriesPosition, m.w.SeriesForeignID
+				break series
+			}
+		}
+	}
+	setSeriesID(&w)
 	return w
 }
 

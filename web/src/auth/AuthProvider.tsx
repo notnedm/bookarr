@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import useSWR from 'swr'
 import { api, ApiError, errorMessage } from '../api/client'
 import { hasPermission, type UserDTO } from '../api/types'
+import { LiveProvider } from '../components/notifications/LiveProvider'
 import { Button } from '../components/ui/Button'
 import { EmptyState, Spinner } from '../components/ui/feedback'
 import { useToast } from '../components/ui/Toast'
@@ -68,7 +69,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       </div>
     )
   }
-  return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={auth}>
+      <LiveProvider user={auth.user}>{children}</LiveProvider>
+    </AuthContext.Provider>
+  )
 }
 
 /** Layout route that only renders its children for users holding permission. */

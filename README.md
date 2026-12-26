@@ -16,22 +16,49 @@ Website and install guide: <https://notnedm.github.io/bookarr/>
 |---|---|---|
 | ![Discover page](site/assets/screenshots/discover.png) | ![Book page](site/assets/screenshots/book.png) | ![Requests page](site/assets/screenshots/requests.png) |
 
+| Series | Bookarr Wrapped |
+|---|---|
+| ![Series page](site/assets/screenshots/series.png) | ![Bookarr Wrapped](site/assets/screenshots/wrapped.png) |
+
 ## Features
+
+### Library and requests
 
 - One entry per book; ebook and audiobook are monitored, requested, searched,
   downloaded and served independently
 - Seerr-style discover, search and requests, with approval or auto-approval
+- Series pages with **Request series**; omnibus and box-set editions are shown as
+  their parts
 - Sign in with Plex, local accounts or any OpenID Connect provider (Authentik,
   Authelia, Keycloak, Pocket ID...), with per-user permissions
+- Language filters, English by default
+- Raw file downloads (multi-file audiobooks as a zip); no built-in reader or player
+
+### Search, download and import
+
 - Prowlarr sync: connect once and its indexers are imported and kept up to date;
   Torznab and Newznab indexers can also be added by hand
 - Torrents and usenet: Transmission, qBittorrent and SABnzbd, with every
   download labelled `bookarr` (the category in SABnzbd)
-- Language filters, English by default
 - Quality profiles, automatic and interactive search
+- Multi-book packs, downloaded like season packs: one download for several books
+  of a series
+- Pack import review: split a trilogy download into its books, each named and
+  filed correctly
 - Import by hardlink, copy or move, with configurable naming
-- Raw file downloads (multi-file audiobooks as a zip); no built-in reader or player
-- [Kindle conversion](#kindle-conversion) of EPUB files with calibre
+
+### For readers
+
+- [Kindle conversion](#kindle-conversion) queue with position and progress, and
+  automatic conversion for requests marked "Kindle compatible"
+- In-app notifications (bell and live toasts) for available requests, finished
+  conversions and watchlist books
+- Watchlist (want to read, reading, finished) with ratings, and a yearly
+  **Bookarr Wrapped**
+
+### Running it
+
+- Images and metadata are cached; images of library books are kept permanently
 - One static binary with an embedded web UI and a SQLite database
 
 ## Quick start
@@ -128,14 +155,30 @@ upper case.
 | `BOOKARR__SERVER__PORT` | `8789` | HTTP port |
 | `BOOKARR__SERVER__BINDADDRESS` | `*` | Listen address (`*` = all) |
 | `BOOKARR__SERVER__URLBASE` | empty | Reverse-proxy sub path, e.g. `/bookarr` |
-| `BOOKARR__APP__CONFIGDIR` | `./config` (image: `/config`) | Database and calibre cache |
+| `BOOKARR__APP__CONFIGDIR` | `./config` (image: `/config`) | Database and caches |
 | `BOOKARR__APP__DEV` | `false` | CORS for the Vite dev server |
 | `BOOKARR__LOG__LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `BOOKARR__LOG__FORMAT` | `text` | `text` or `json` |
+| `BOOKARR__CACHE__IMAGEMAXMB` | `512` | Size limit in MB of cached images not used by library books |
+| `BOOKARR__CACHE__IMAGEHOSTS` | empty | Extra image hosts the image proxy may fetch from, comma separated |
 | `BOOKARR__AUTH__APIKEY` | generated | Fixed API key, at least 32 characters; disables regeneration |
 | `PUID` / `PGID` | `1000` / `1000` | Container user and group; ignored when the container starts as non-root |
 | `UMASK` | `002` | Container umask |
 | `TZ` | `UTC` | Time zone |
+
+### Reverse proxy
+
+Live updates use server-sent events on `<urlBase>/api/v1/events`. A reverse proxy
+must not buffer that response. With nginx:
+
+```nginx
+location /api/v1/events {
+    proxy_pass http://bookarr:8789;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
 
 ### Authentication
 
@@ -231,6 +274,7 @@ database. The UI shows the field as read-only.
 | `BOOKARR__CONVERSION__ENABLED` | `true` | Allow Kindle conversion |
 | `BOOKARR__CONVERSION__EBOOKCONVERTPATH` | auto-detect | Path to `ebook-convert` |
 | `BOOKARR__CONVERSION__KINDLEFORMAT` | `azw3` | `azw3` or `mobi` |
+| `BOOKARR__CONVERSION__CONCURRENCY` | `1` | Conversions run at once, at most 4 |
 | `BOOKARR__PROWLARR__URL` | empty | Prowlarr URL, e.g. `http://prowlarr:9696` |
 | `BOOKARR__PROWLARR__APIKEY` | empty | Prowlarr API key |
 | `BOOKARR__PROWLARR__SYNCENABLED` | `true` | Sync indexers periodically |
@@ -363,6 +407,10 @@ Bookarr can convert an EPUB into a file a Kindle reads over USB, using calibre's
 `ebook-convert`. **Convert** is offered when the book has an EPUB and no file in a
 Kindle USB format (AZW3, AZW, MOBI, KFX, PRC, PDF or TXT). It needs the Download
 permission.
+
+Conversions are queued and run in order, showing their position and progress.
+Ticking **Kindle compatible** on an ebook request converts the book automatically
+once it is imported, if no Kindle format is already there.
 
 - **Docker:** use a `-calibre` image tag. The default image does not contain calibre.
 - **Binary:** install [calibre](https://calibre-ebook.com/download) on the host.

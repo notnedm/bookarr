@@ -6,8 +6,10 @@ import { AuthProvider, RequirePermission } from './auth/AuthProvider'
 import { Layout } from './components/layout/Layout'
 import { ActivityPage } from './pages/admin/activity/ActivityPage'
 import { BlocklistPage } from './pages/admin/activity/BlocklistPage'
+import { ConversionsPage } from './pages/admin/activity/ConversionsPage'
 import { HistoryPage } from './pages/admin/activity/HistoryPage'
 import { ImportPage } from './pages/admin/activity/ImportPage'
+import { ImportReviewPage } from './pages/admin/activity/ImportReviewPage'
 import { QueuePage } from './pages/admin/activity/QueuePage'
 import { WantedPage } from './pages/admin/activity/WantedPage'
 import { AcquisitionSettingsPage } from './pages/admin/settings/AcquisitionSettingsPage'
@@ -35,7 +37,10 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RequestsPage } from './pages/RequestsPage'
 import { SearchPage } from './pages/SearchPage'
+import { SeriesPage } from './pages/SeriesPage'
 import { SetupPage } from './pages/SetupPage'
+import { WatchlistPage } from './pages/WatchlistPage'
+import { WrappedPage } from './pages/WrappedPage'
 
 function Root() {
   const status = useStatus().data
@@ -68,8 +73,11 @@ export const router = createBrowserRouter(
             { path: 'search', element: <SearchPage /> },
             { path: 'book/:foreignId', element: <BookPage /> },
             { path: 'author/:foreignId', element: <AuthorPage /> },
+            { path: 'series/:foreignId', element: <SeriesPage /> },
             { path: 'library', element: <LibraryPage /> },
             { path: 'requests', element: <RequestsPage /> },
+            { path: 'watchlist', element: <WatchlistPage /> },
+            { path: 'wrapped/:year', element: <WrappedPage /> },
             { path: 'profile', element: <ProfilePage /> },
             {
               element: <RequirePermission permission={Permission.ManageLibrary} />,
@@ -81,8 +89,10 @@ export const router = createBrowserRouter(
                   children: [
                     { index: true, element: <Navigate to="queue" replace /> },
                     { path: 'queue', element: <QueuePage /> },
+                    { path: 'queue/:id/import', element: <ImportReviewPage /> },
                     { path: 'history', element: <HistoryPage /> },
                     { path: 'wanted', element: <WantedPage /> },
+                    { path: 'conversions', element: <ConversionsPage /> },
                     { path: 'blocklist', element: <BlocklistPage /> },
                     { path: 'import', element: <ImportPage /> },
                   ],

@@ -43,9 +43,16 @@ type audibleProduct struct {
 	Summary   string            `json:"publisher_summary"`
 	Blurb     string            `json:"merchandising_summary"`
 	Series    []struct {
+		ASIN     string `json:"asin"`
 		Title    string `json:"title"`
 		Sequence string `json:"sequence"`
 	} `json:"series"`
+	Relationships []struct { // series products
+		ASIN     string `json:"asin"`
+		To       string `json:"relationship_to_product"`
+		Type     string `json:"relationship_type"`
+		Sequence string `json:"sequence"`
+	} `json:"relationships"`
 }
 
 func (p *audibleProduct) candidate() *candidate {
@@ -85,7 +92,10 @@ func (p *audibleProduct) candidate() *candidate {
 		w.Authors = append(w.Authors, model.AuthorRef{Name: a.Name})
 	}
 	if len(p.Series) > 0 {
-		w.Series, w.SeriesPosition = p.Series[0].Title, p.Series[0].Sequence
+		w.Series, w.SeriesPosition = p.Series[0].Title, normPosition(p.Series[0].Sequence)
+		if asinPattern.MatchString(p.Series[0].ASIN) {
+			w.SeriesForeignID = audibleSeriesPrefix + p.Series[0].ASIN
+		}
 	}
 	return newCandidate(srcAudible, w, nil, langs)
 }
@@ -100,7 +110,9 @@ func (s *Service) audibleURL(cfg Config, suffix string, v url.Values) string {
 		}
 		base = "https://api.audible." + tld
 	}
-	v.Set("response_groups", audibleGroups)
+	if !v.Has("response_groups") {
+		v.Set("response_groups", audibleGroups)
+	}
 	v.Set("image_sizes", "500")
 	return base + "/1.0/catalog/products" + suffix + "?" + v.Encode()
 }
@@ -118,7 +130,7 @@ func (s *Service) audibleSearch(ctx context.Context, cfg Config, q searchQuery) 
 	var res struct {
 		Products []audibleProduct `json:"products"`
 	}
-	if err := s.fetch(ctx, request{url: s.audibleURL(cfg, "", v), noCache: q.noCache}, &res); err != nil {
+	if err := s.fetch(ctx, q.request(s.audibleURL(cfg, "", v)), &res); err != nil {
 		return nil, err
 	}
 	out := make([]*candidate, 0, len(res.Products))
@@ -137,7 +149,7 @@ func (s *Service) audibleProduct(ctx context.Context, cfg Config, asin string) (
 	var res struct {
 		Product audibleProduct `json:"product"`
 	}
-	if err := s.fetch(ctx, request{url: s.audibleURL(cfg, "/"+asin, url.Values{})}, &res); err != nil {
+	if err := s.fetch(ctx, request{url: s.audibleURL(cfg, "/"+asin, url.Values{}), class: classWork}, &res); err != nil {
 		return nil, err
 	}
 	// Unknown ASINs come back as an empty product with status 200.

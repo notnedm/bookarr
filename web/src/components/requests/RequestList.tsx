@@ -5,10 +5,11 @@ import { api, errorMessage } from '../../api/client'
 import { revalidateAll, useRequests } from '../../api/hooks'
 import { Permission, type RequestDTO } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
+import { imageSrc } from '../../lib/imageSrc'
 import { CoverImage } from '../book/CoverImage'
 import { authorNames, bookPath, publishedYear } from '../book/util'
 import { Avatar } from '../layout/Avatar'
-import { MediaPill, StatusBadge } from '../ui/Badge'
+import { Badge, MediaPill, StatusBadge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { EmptyState, Skeleton } from '../ui/feedback'
 import { TextInput } from '../ui/form'
@@ -101,7 +102,7 @@ function RequestCard({ request }: { request: RequestDTO }) {
 
   return (
     <li className="relative overflow-hidden rounded-xl bg-gray-800 ring-1 ring-gray-700">
-      {book.coverUrl && <img src={book.coverUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover opacity-10 blur-sm" />}
+      {book.coverUrl && <img src={imageSrc(book.coverUrl)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover opacity-10 blur-sm" />}
       <div className="relative flex flex-wrap gap-4 p-4 sm:flex-nowrap">
         <Link to={bookPath(book.foreignId)} className="aspect-[2/3] w-20 shrink-0 self-start overflow-hidden rounded-md shadow-lg">
           <CoverImage src={book.coverUrl} title={book.title} />
@@ -115,6 +116,7 @@ function RequestCard({ request }: { request: RequestDTO }) {
           <div className="mt-2 flex items-center gap-2">
             <MediaPill type={mediaType} />
             <StatusBadge status={status} />
+            {request.kindle && <Badge color="amber">Kindle</Badge>}
           </div>
           {request.note && <p className="mt-2 text-sm break-words text-gray-400">{request.note}</p>}
         </div>

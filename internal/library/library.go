@@ -3,6 +3,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/notnedm/bookarr/internal/auth"
+	"github.com/notnedm/bookarr/internal/events"
 	"github.com/notnedm/bookarr/internal/metadata"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/store"
@@ -47,7 +49,15 @@ type Service struct {
 	// ConverterDataDir holds calibre's configuration ("" = the temp
 	// directory). Set it before the service is used.
 	ConverterDataDir string
-	convert          converter
+	// ConversionConcurrency is the number of parallel conversions (1-4). Set it
+	// before StartConversions.
+	ConversionConcurrency int
+	convert               converter
+
+	// Events receives conversion updates and Notify delivers notifications;
+	// both may be nil. Set them before the service is used.
+	Events *events.Hub
+	Notify func(ctx context.Context, userID int64, n model.NotificationDTO)
 
 	// DataDir is the application's data directory; ManualImport refuses paths
 	// inside it ("" = no restriction). Set it before the service is used.
@@ -61,7 +71,8 @@ func New(st *store.Store, meta *metadata.Service, logger *slog.Logger) *Service 
 
 // AddBook upserts the book and its authors and makes sure it has a media row
 // for every type in media. Existing rows are only ever switched to monitored,
-// never back. An empty media only stores the book.
+// never back. An empty media only stores the book. A book already stored under
+// another provider's id (see store.MatchWork) is reused.
 func (s *Service) AddBook(ctx context.Context, w *model.Work, media []model.MediaType, monitored bool) (int64, error) {
 	if w == nil || w.ForeignID == "" || w.Title == "" {
 		return 0, errors.New("library: a book needs a foreign id and a title")
@@ -75,17 +86,34 @@ func (s *Service) AddBook(ctx context.Context, w *model.Work, media []model.Medi
 	defer s.addMu.Unlock()
 
 	b := bookFromWork(w)
-	if b.Audiobook == nil {
-		// A thinner provider result must not erase the audiobook edition.
-		old, err := s.st.GetBookByForeignID(ctx, w.ForeignID)
-		if err == nil {
+	old, err := s.st.FindBookForWork(ctx, w)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		b.FillProviderIDs(w)
+	case err != nil:
+		return 0, err
+	case old.ForeignID != w.ForeignID:
+		// Another provider's record only fills gaps of the stored book.
+		b = fillGaps(*old, b)
+		b.FillProviderIDs(w)
+	default:
+		// A thinner provider result must not erase ids or the audiobook edition.
+		b.FillProviderIDs(w)
+		b.OpenLibraryID = cmp.Or(b.OpenLibraryID, old.OpenLibraryID)
+		b.HardcoverID = cmp.Or(b.HardcoverID, old.HardcoverID)
+		b.GoogleID = cmp.Or(b.GoogleID, old.GoogleID)
+		if b.Audiobook == nil {
 			b.Audiobook = old.Audiobook
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return 0, err
 		}
 	}
 	if err := s.st.UpsertBook(ctx, &b); err != nil {
 		return 0, fmt.Errorf("library: saving book: %w", err)
+	}
+	if err := s.linkSeries(ctx, b.ID, w); err != nil {
+		return 0, err
+	}
+	if err := s.st.LinkShelfBook(ctx, &b, w); err != nil {
+		return 0, fmt.Errorf("library: linking reading shelves: %w", err)
 	}
 
 	for _, mt := range media {
@@ -140,7 +168,26 @@ func (s *Service) RefreshBook(ctx context.Context, bookID int64) error {
 	}
 	now := time.Now().UTC()
 	b.RefreshedAt = &now
-	return s.st.UpsertBook(ctx, &b)
+	if err := s.st.UpsertBook(ctx, &b); err != nil {
+		return err
+	}
+	return s.linkSeries(ctx, b.ID, w)
+}
+
+// linkSeries records the series w belongs to. A work naming none leaves the
+// stored link alone: a thinner provider result must not erase it.
+func (s *Service) linkSeries(ctx context.Context, bookID int64, w *model.Work) error {
+	if w.SeriesForeignID == "" || w.Series == "" {
+		return nil
+	}
+	series := store.Series{ForeignID: w.SeriesForeignID, Name: w.Series}
+	if len(w.Authors) > 0 {
+		series.AuthorName = w.Authors[0].Name
+	}
+	if err := s.st.LinkBookSeries(ctx, bookID, &series, w.SeriesPosition); err != nil {
+		return fmt.Errorf("library: linking series %q: %w", w.Series, err)
+	}
+	return nil
 }
 
 // DeleteBook removes a book from the library, with its files when asked. Only
@@ -160,6 +207,9 @@ func (s *Service) DeleteBook(ctx context.Context, bookID int64, deleteFiles bool
 	}
 	if err := s.st.DeleteBook(ctx, bookID); err != nil {
 		return err
+	}
+	if err := s.st.DeleteOrphanSeries(ctx); err != nil {
+		s.logger.Error("library: removing empty series", "book", bookID, "error", err)
 	}
 	s.addHistory(ctx, bookID, 0, "", "bookDeleted", b.Title, map[string]any{"deleteFiles": deleteFiles})
 	return nil
@@ -254,6 +304,35 @@ func bookFromWork(w *model.Work) store.Book {
 		b.Authors = w.Authors
 	}
 	return b
+}
+
+// fillGaps returns old with its empty fields taken from b. Authors are kept
+// unless old has none.
+func fillGaps(old, b store.Book) store.Book {
+	old.Subtitle = cmp.Or(old.Subtitle, b.Subtitle)
+	old.Description = cmp.Or(old.Description, b.Description)
+	old.CoverURL = cmp.Or(old.CoverURL, b.CoverURL)
+	old.Language = cmp.Or(old.Language, b.Language)
+	old.PublishedDate = cmp.Or(old.PublishedDate, b.PublishedDate)
+	old.Publisher = cmp.Or(old.Publisher, b.Publisher)
+	old.PageCount = cmp.Or(old.PageCount, b.PageCount)
+	old.Series = cmp.Or(old.Series, b.Series)
+	old.SeriesPosition = cmp.Or(old.SeriesPosition, b.SeriesPosition)
+	old.Rating = cmp.Or(old.Rating, b.Rating)
+	old.RatingCount = cmp.Or(old.RatingCount, b.RatingCount)
+	if len(old.Genres) == 0 {
+		old.Genres = b.Genres
+	}
+	if old.Audiobook == nil {
+		old.Audiobook = b.Audiobook
+	}
+	if len(old.Authors) == 0 {
+		old.Authors = b.Authors
+	} else {
+		old.Authors = nil // nil keeps the stored authors
+	}
+	old.RefreshedAt = nil // keeps the stored time
+	return old
 }
 
 // within reports whether p lies strictly below dir.

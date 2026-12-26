@@ -3,7 +3,8 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { api, ApiError, errorMessage } from '../../api/client'
 import { MEDIA_LABELS, type MediaType, type ReleaseDTO } from '../../api/types'
-import { ProtocolPill } from '../ui/Badge'
+import { PackBooks } from '../book/PackBooks'
+import { Badge, ProtocolPill } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { EmptyState, Spinner } from '../ui/feedback'
 import { formatBytes, formatRelativeTime, languageName } from '../ui/format'
@@ -12,7 +13,8 @@ import { Table, TBody, Td, Th, THead, Tr } from '../ui/Table'
 import { useAction } from './useAction'
 
 interface ReleasesModalProps {
-  bookId: number
+  /** API path of a book's or series' media, which has /releases and /grab below it. */
+  path: string
   type: MediaType
   open: boolean
   onClose: () => void
@@ -22,13 +24,12 @@ interface ReleasesModalProps {
 export function ReleasesModal({ open, onClose, ...props }: ReleasesModalProps) {
   return (
     <Modal open={open} onClose={onClose} title={`${MEDIA_LABELS[props.type]} releases`} size="xl">
-      <Releases {...props} onClose={onClose} />
+      <Releases path={props.path} onClose={onClose} />
     </Modal>
   )
 }
 
-function Releases({ bookId, type, onClose }: Omit<ReleasesModalProps, 'open'>) {
-  const path = `library/${bookId}/media/${type}`
+function Releases({ path, onClose }: Pick<ReleasesModalProps, 'path' | 'onClose'>) {
   // An array key keeps revalidateAll from repeating this slow indexer search.
   const { data, error, isValidating, mutate } = useSWR(['releases', path], () => api.get<ReleaseDTO[]>(`${path}/releases`), {
     revalidateOnFocus: false,
@@ -105,6 +106,8 @@ function Releases({ bookId, type, onClose }: Omit<ReleasesModalProps, 'open'>) {
                     )}
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       <ProtocolPill protocol={release.protocol} />
+                      {release.isPack && <Badge color="purple">Pack</Badge>}
+                      {release.books && <PackBooks books={release.books} />}
                       {/* Usenet has no seeders; age is what tells releases apart. A year-1 date means unknown. */}
                       {release.protocol === 'usenet' && !release.publishDate.startsWith('0001') && (
                         <span className="text-xs text-gray-400">Posted {formatRelativeTime(release.publishDate)}</span>

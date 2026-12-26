@@ -82,22 +82,32 @@ func (s *Store) ActiveDownloads(ctx context.Context) ([]Download, error) {
 }
 
 // ActiveDownloadsByMediaIDs returns the newest active download of each of the
-// given media, keyed by media id.
+// given media, keyed by media id. A pack counts for every media it covers.
 func (s *Store) ActiveDownloadsByMediaIDs(ctx context.Context, mediaIDs []int64) (map[int64]Download, error) {
 	out := make(map[int64]Download, len(mediaIDs))
 	if len(mediaIDs) == 0 {
 		return out, nil
 	}
-	list, err := idList(mediaIDs)
+	active, err := s.ActiveDownloads(ctx) // oldest first: the newest wins
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryAll(ctx, s.DB, scanDownload, `SELECT `+downloadCols+` FROM downloads
-		WHERE media_id IN (SELECT value FROM json_each(?)) AND `+activeDownload+` ORDER BY id`, list)
-	for _, d := range rows {
-		out[d.MediaID] = d
+	covered, err := s.DownloadMedia(ctx, active)
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	wanted := make(map[int64]bool, len(mediaIDs))
+	for _, id := range mediaIDs {
+		wanted[id] = true
+	}
+	for _, d := range active {
+		for _, id := range covered[d.ID] {
+			if wanted[id] {
+				out[id] = d
+			}
+		}
+	}
+	return out, nil
 }
 
 // UpdateDownload writes every mutable column of d.

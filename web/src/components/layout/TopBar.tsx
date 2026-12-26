@@ -2,6 +2,8 @@ import { ArrowRightStartOnRectangleIcon, Bars3Icon, MagnifyingGlassIcon, UserIco
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/AuthProvider'
+import { ConversionPill } from '../notifications/ConversionPill'
+import { NotificationBell } from '../notifications/NotificationBell'
 import { Dropdown } from '../ui/Dropdown'
 import { Avatar } from './Avatar'
 
@@ -79,6 +81,8 @@ export function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
         <Bars3Icon className="size-6" />
       </button>
       <SearchInput />
+      <ConversionPill />
+      <NotificationBell />
       <Dropdown
         triggerLabel="Account menu"
         triggerClassName="rounded-full focus-visible:outline-2 focus-visible:outline-indigo-400"

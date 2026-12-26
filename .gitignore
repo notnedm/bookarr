@@ -11,3 +11,5 @@ web/dist/
 /dist/
 /secrets/
 .DS_Store
+# Binary artifact
+bookarr

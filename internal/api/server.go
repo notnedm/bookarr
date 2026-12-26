@@ -15,6 +15,8 @@ import (
 	"github.com/notnedm/bookarr/internal/acquisition"
 	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/config"
+	"github.com/notnedm/bookarr/internal/events"
+	"github.com/notnedm/bookarr/internal/imagecache"
 	"github.com/notnedm/bookarr/internal/jobs"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/metadata"
@@ -36,6 +38,8 @@ type Deps struct {
 	Library     *library.Service
 	Acquisition *acquisition.Service
 	Prowlarr    *prowlarrsync.Service
+	Events      *events.Hub       // live updates (SSE)
+	Images      *imagecache.Cache // GET /api/v1/img
 	Version     string
 }
 

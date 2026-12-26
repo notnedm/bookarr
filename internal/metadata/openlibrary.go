@@ -119,7 +119,7 @@ func olWorks(docs []olDoc, want []string) []model.Work {
 }
 
 // olQuery runs /search.json with the given match parameters.
-func (s *Service) olQuery(ctx context.Context, v url.Values, langs []string, limit, offset int, noCache bool) ([]olDoc, error) {
+func (s *Service) olQuery(ctx context.Context, v url.Values, langs []string, limit, offset int, q searchQuery) ([]olDoc, error) {
 	v.Set("fields", olFields)
 	v.Set("limit", strconv.Itoa(min(limit, olMaxLimit)))
 	if offset > 0 {
@@ -134,7 +134,7 @@ func (s *Service) olQuery(ctx context.Context, v url.Values, langs []string, lim
 	var res struct {
 		Docs []olDoc `json:"docs"`
 	}
-	err := s.fetch(ctx, request{url: s.olBase + "/search.json?" + v.Encode(), noCache: noCache}, &res)
+	err := s.fetch(ctx, q.request(s.olBase+"/search.json?"+v.Encode()), &res)
 	return res.Docs, err
 }
 
@@ -152,7 +152,7 @@ func (s *Service) olSearch(ctx context.Context, _ Config, q searchQuery) ([]*can
 		set("title", q.title)
 		set("author", q.author)
 	}
-	docs, err := s.olQuery(ctx, v, q.langs, q.limit, 0, q.noCache)
+	docs, err := s.olQuery(ctx, v, q.langs, q.limit, 0, q)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (s *Service) olTrending(ctx context.Context, langs []string, page, limit in
 	var res struct {
 		Works []olDoc `json:"works"`
 	}
-	if err := s.fetch(ctx, request{url: s.olBase + "/trending/daily.json?" + v.Encode()}, &res); err != nil {
+	if err := s.fetch(ctx, request{url: s.olBase + "/trending/daily.json?" + v.Encode(), class: classTrending}, &res); err != nil {
 		return nil, err
 	}
 	return olWorks(res.Works, langs), nil
@@ -182,7 +182,7 @@ func (s *Service) olSubject(ctx context.Context, slug string, langs []string, pa
 	offset := (page - 1) * limit
 	if len(langs) > 0 {
 		v := url.Values{"q": {`subject_key:"` + slug + `"`}, "sort": {"editions"}}
-		docs, err := s.olQuery(ctx, v, langs, limit, offset, false)
+		docs, err := s.olQuery(ctx, v, langs, limit, offset, searchQuery{class: classSubject})
 		if err != nil {
 			return nil, err
 		}
@@ -192,7 +192,8 @@ func (s *Service) olSubject(ctx context.Context, slug string, langs []string, pa
 	var res struct {
 		Works []olDoc `json:"works"`
 	}
-	if err := s.fetch(ctx, request{url: s.olBase + "/subjects/" + url.PathEscape(slug) + ".json?" + v.Encode()}, &res); err != nil {
+	u := s.olBase + "/subjects/" + url.PathEscape(slug) + ".json?" + v.Encode()
+	if err := s.fetch(ctx, request{url: u, class: classSubject}, &res); err != nil {
 		return nil, err
 	}
 	return olWorks(res.Works, nil), nil
@@ -239,6 +240,7 @@ type olEdition struct {
 	Pages       int      `json:"number_of_pages"`
 	Languages   []olKey  `json:"languages"`
 	PublishDate string   `json:"publish_date"`
+	Series      []string `json:"series"`
 }
 
 type olAuthorRecord struct {
@@ -256,7 +258,7 @@ func (s *Service) olAuthorRecord(ctx context.Context, id string) (string, olAuth
 		if !olAuthorID.MatchString(id) {
 			return "", a, ErrNotFound
 		}
-		if err := s.fetch(ctx, request{url: s.olBase + "/authors/" + id + ".json"}, &a); err != nil {
+		if err := s.fetch(ctx, request{url: s.olBase + "/authors/" + id + ".json", class: classAuthor}, &a); err != nil {
 			return "", a, err
 		}
 		next, err := a.follow()
@@ -279,7 +281,7 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 			return nil, ErrNotFound
 		}
 		rec = olWorkRecord{}
-		if err := s.fetch(ctx, request{url: s.olBase + "/works/" + id + ".json"}, &rec); err != nil {
+		if err := s.fetch(ctx, request{url: s.olBase + "/works/" + id + ".json", class: classWork}, &rec); err != nil {
 			return nil, err
 		}
 		next, err := rec.follow()
@@ -307,7 +309,7 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 	go func() {
 		defer wg.Done()
 		u := s.olBase + "/works/" + id + "/editions.json?limit=" + strconv.Itoa(olEditions)
-		if err := s.fetch(ctx, request{url: u}, &editions); err != nil {
+		if err := s.fetch(ctx, request{url: u, class: classWork}, &editions); err != nil {
 			s.logger.Warn("open library editions lookup failed", "work", id, "error", err)
 		}
 	}()
@@ -332,7 +334,14 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 		Description:   strings.TrimSpace(string(rec.Description)),
 		CoverURL:      olCover("b", first(rec.Covers)),
 		PublishedDate: normDate(rec.FirstPublishDate),
-		Genres:        firstN(rec.Subjects, maxGenres),
+	}
+	// "series:<name>" subjects are Open Library's series tags, not genres.
+	for _, subject := range rec.Subjects {
+		if tag, ok := strings.CutPrefix(subject, "series:"); ok {
+			fill(&w.Series, strings.TrimSpace(strings.ReplaceAll(tag, "_", " ")))
+		} else if len(w.Genres) < maxGenres {
+			w.Genres = append(w.Genres, subject)
+		}
 	}
 	for _, a := range authors {
 		if a.Name != "" {
@@ -354,6 +363,18 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 			own = append(own, normLang(l.Key))
 		}
 		langs = append(langs, own...)
+		// Only numbered statements: unnumbered ones are often publisher series.
+		for _, label := range e.Series {
+			name, position := parseSeriesLabel(label)
+			if name == "" {
+				continue
+			}
+			if w.Series == "" {
+				w.Series, w.SeriesPosition = name, position
+			} else if w.SeriesPosition == "" && seriesKey(name) == seriesKey(w.Series) {
+				w.SeriesPosition = position
+			}
+		}
 		if y := year.FindString(e.PublishDate); y != "" && (earliest == "" || y < earliest) {
 			earliest = y
 		}
@@ -407,7 +428,7 @@ func (s *Service) olAuthorDetail(ctx context.Context, id string, langs []string)
 	// search instead.
 	if len(langs) > 0 {
 		v := url.Values{"q": {"author_key:" + id}, "sort": {"editions"}}
-		docs, err := s.olQuery(ctx, v, langs, olAuthorWorks, 0, false)
+		docs, err := s.olQuery(ctx, v, langs, olAuthorWorks, 0, searchQuery{class: classAuthor})
 		if err != nil {
 			return nil, err
 		}
@@ -418,7 +439,7 @@ func (s *Service) olAuthorDetail(ctx context.Context, id string, langs []string)
 		Entries []olDoc `json:"entries"`
 	}
 	u := s.olBase + "/authors/" + id + "/works.json?limit=" + strconv.Itoa(olAuthorWorks)
-	if err := s.fetch(ctx, request{url: u}, &res); err != nil {
+	if err := s.fetch(ctx, request{url: u, class: classAuthor}, &res); err != nil {
 		return nil, err
 	}
 	// Entries name authors by key only; this page's author is the known one.

@@ -6,6 +6,7 @@ const TABS = [
   ['queue', 'Queue'],
   ['history', 'History'],
   ['wanted', 'Wanted'],
+  ['conversions', 'Conversions'],
   ['blocklist', 'Blocklist'],
   ['import', 'Library Import'],
 ].map(([path, label]) => ({ to: `/activity/${path}`, label }))
