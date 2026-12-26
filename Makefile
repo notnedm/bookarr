@@ -3,7 +3,7 @@ GOFLAGS_RELEASE = -trimpath -ldflags "-s -w -X main.version=$(VERSION)"
 GOBUILD = CGO_ENABLED=0 go build $(GOFLAGS_RELEASE) -o bin/bookarr ./cmd/bookarr
 PLATFORMS = linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: web build build-go test lint run dev docker docker-calibre release-snapshot clean
+.PHONY: web build build-go test lint run dev docker docker-calibre docker-calibre-base release-snapshot clean
 
 # Build the SPA into internal/webui/static/dist (embedded by the Go build).
 web:
@@ -34,11 +34,15 @@ dev:
 	@echo '  cd web && npm ci && npm run dev'
 
 docker:
-	docker build --build-arg VERSION=$(VERSION) -t bookarr:latest -t bookarr:$(VERSION) .
+	VERSION=$(VERSION) docker buildx bake --load alpine
 
-# Image with calibre, for EPUB to Kindle conversion.
+# Image with calibre, for EPUB to Kindle conversion. To use a locally built base:
+#   make docker-calibre-base docker-calibre CALIBRE_BASE=bookarr-calibre-base:local
 docker-calibre:
-	docker build --target calibre --build-arg VERSION=$(VERSION) -t bookarr:calibre .
+	VERSION=$(VERSION) docker buildx bake --load calibre
+
+docker-calibre-base:
+	docker build -t bookarr-calibre-base:local docker/calibre-base
 
 # Release archives and checksums in dist/. The release workflow runs this too.
 release-snapshot: web

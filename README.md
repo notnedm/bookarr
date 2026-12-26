@@ -394,12 +394,31 @@ Images are published to `ghcr.io/notnedm/bookarr` for `linux/amd64` and
 | `X.Y` | `X.Y-calibre` | Latest patch release of `X.Y` |
 | `X` | `X-calibre` | Latest release of major `X` |
 | `latest` | `latest-calibre` | Latest release |
-| `edge` | `edge-calibre` | Latest commit on `main` |
-| `sha-<7>` | `sha-<7>-calibre` | One commit on `main` |
+| `edge` | `edge-calibre` | Latest manual build |
+| `sha-<7>` | `sha-<7>-calibre` | The commit of a manual build |
 
 Pin `X.Y.Z` and let [Renovate](https://docs.renovatebot.com) propose updates; it
 reads these as semantic versions and keeps the `-calibre` suffix. Floating tags
 can be combined with digest pinning.
+
+Pushes to `main` do not publish images. Maintainers build `edge` by hand with the
+**Docker** workflow (Actions, Run workflow, version left empty).
+
+### Calibre base image
+
+The `-calibre` images are built on `ghcr.io/notnedm/bookarr-calibre-base`, a
+Debian image with calibre and nothing from Bookarr ([docker/calibre-base](docker/calibre-base/Dockerfile)).
+It has its own version, that of calibre:
+
+| Tag | Points to |
+|---|---|
+| `8.5.0` | Latest build with that calibre version |
+| `8.5.0-deb13u3` | Latest build with that Debian package revision |
+| `latest` | Latest build |
+
+It is rebuilt when `docker/calibre-base/` changes, monthly for security updates,
+and on demand. Renovate then updates the digest pinned in the `Dockerfile`, which
+leads to a patch release.
 
 ## Kindle conversion
 
@@ -462,8 +481,9 @@ cd web && npm run dev        # http://localhost:5173, proxies /api to :8789
 | `make lint` | `gofmt` check and `go vet` |
 | `make run` | `build-go`, then run with `./config` |
 | `make dev` | Print the development commands |
-| `make docker` | Build the Docker image |
-| `make docker-calibre` | Build the Docker image with calibre |
+| `make docker` | Build the Docker image (needs Docker buildx) |
+| `make docker-calibre` | Build the Docker image with calibre on the published base |
+| `make docker-calibre-base` | Build the calibre base locally (`bookarr-calibre-base:local`) |
 | `make release-snapshot` | Build the release archives into `dist/` |
 | `make clean` | Remove `bin/`, `dist/` and the built web UI |
 

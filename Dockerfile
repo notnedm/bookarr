@@ -2,6 +2,11 @@
 # Requires BuildKit. The frontend and the binary are built on the build host's
 # platform and Go cross-compiles for the target.
 # Renovate bumps the base image tags below and pins their digests.
+
+# calibre and its dependencies, built from docker/calibre-base.
+# Pinned by digest; Renovate updates tag and digest when the base is rebuilt.
+ARG CALIBRE_BASE=ghcr.io/notnedm/bookarr-calibre-base:8.5.0@sha256:72149f4bf72eedae82ee49dba4cd13ab885d5cc62265f1d2e40c10997c8cab25
+
 FROM --platform=$BUILDPLATFORM node:24.24.0-alpine3.24 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -24,13 +29,11 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/bookarr ./cmd/bookarr
 
 # Image with calibre for EPUB to Kindle conversion:
-#   docker build --target calibre -t bookarr:calibre .
-# It comes before the default stage so that a plain build stays alpine.
-FROM debian:13.8-slim AS calibre
+#   docker buildx bake --load calibre
+# No RUN here: the arm64 image needs no emulation. It comes before the default
+# stage so that a plain build stays alpine.
+FROM ${CALIBRE_BASE} AS calibre
 ARG VERSION=dev
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates calibre tzdata wget \
-    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/bookarr /usr/local/bin/bookarr
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 LABEL org.opencontainers.image.source="https://github.com/notnedm/bookarr" \
@@ -42,8 +45,7 @@ ENV BOOKARR__APP__CONFIGDIR=/config \
     PUID=1000 \
     PGID=1000 \
     UMASK=002 \
-    TZ=UTC \
-    QT_QPA_PLATFORM=offscreen
+    TZ=UTC
 VOLUME /config
 EXPOSE 8789
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

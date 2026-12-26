@@ -21,7 +21,12 @@
     },
     {
       "matchManagers": ["dockerfile"],
-      "matchPackageNames": ["alpine", "debian", "golang"],
+      "matchPackageNames": [
+        "alpine",
+        "debian",
+        "golang",
+        "ghcr.io/notnedm/bookarr-calibre-base"
+      ],
       "semanticCommitType": "fix"
     },
     {
@@ -45,6 +50,12 @@
     {
       "matchManagers": ["github-actions"],
       "groupName": "github actions"
+    },
+    {
+      "description": "A rebuilt calibre base moves the digest in the Dockerfile, which releases a patch",
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["debian", "ghcr.io/notnedm/bookarr-calibre-base"],
+      "groupName": "calibre base"
     },
     {
       "matchDepTypes": ["devDependencies"],
