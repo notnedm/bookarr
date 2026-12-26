@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/notnedm/bookarr/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* initial release of Bookarr ([5e18ede](https://github.com/notnedm/bookarr/commit/5e18edee155798f4f2e8ec0bf01f1ca0a9032732))
+
+
+### Bug Fixes
+
+* **metadata:** compute match keys before concurrent enrichment ([af356b9](https://github.com/notnedm/bookarr/commit/af356b9ba517a3da6a784df25301f2be467e38cd))
+
 ## 0.1.0
 
 Initial release.
