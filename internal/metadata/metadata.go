@@ -232,6 +232,8 @@ func (s *Service) Get(ctx context.Context, foreignID string) (*model.Work, error
 		return nil, fmt.Errorf("metadata: get %s: %w", foreignID, err)
 	}
 
+	// keys() caches on first use; compute it before the goroutines share primary.
+	primary.keys()
 	matches := make([]*candidate, len(providers))
 	var wg sync.WaitGroup
 	for i, p := range providers {
