@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/notnedm/bookarr/compare/v0.1.0...v0.1.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **auth:** accept the API key before the first user signs in ([ded937c](https://github.com/notnedm/bookarr/commit/ded937c3d75305ba8e9b389c201a36061ad71121))
+
 ## 0.1.0
 
 Initial release.
