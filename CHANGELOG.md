@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/notnedm/bookarr/compare/v0.1.1...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* series, multi-book packs, caching, conversion queue, notifications and watchlist ([4e9b195](https://github.com/notnedm/bookarr/commit/4e9b195332626aadff9f154f830cf33983490236))
+
 ## [0.1.1](https://github.com/notnedm/bookarr/compare/v0.1.0...v0.1.1) (2026-12-26)
 
 
