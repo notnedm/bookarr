@@ -49,13 +49,40 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
 
-  # Pull requests build both images; pushes to main also publish them as edge.
+  # Pull requests only check that both images build (no registry access, so
+  # bot-created pull requests such as release-please's get CI too).
+  image-check:
+    name: Image check (${{ matrix.name }})
+    if: github.event_name == 'pull_request'
+    needs: [go, web]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: alpine
+            target: ""
+          - name: calibre
+            target: calibre
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=${{ matrix.name }}
+
+  # Pushes to main publish both images as edge.
   image:
     name: Image
+    if: github.event_name == 'push'
     needs: [go, web]
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/docker.yml
     with:
-      push: ${{ github.event_name == 'push' }}
+      push: true
