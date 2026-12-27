@@ -216,6 +216,7 @@ type metadataDTO struct {
 func (s *Server) metadataDTO(v store.MetadataSettings) metadataDTO {
 	v.GoogleBooksAPIKey = maskSecret(v.GoogleBooksAPIKey)
 	v.HardcoverAPIKey = maskSecret(v.HardcoverAPIKey)
+	v.GoodreadsAPIKey = maskSecret(v.GoodreadsAPIKey)
 	return metadataDTO{v, s.Store.EnvManaged("metadata")}
 }
 
@@ -236,6 +237,7 @@ func (s *Server) handlePutMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	v.GoogleBooksAPIKey = unmaskSecret(v.GoogleBooksAPIKey, old.GoogleBooksAPIKey)
 	v.HardcoverAPIKey = unmaskSecret(v.HardcoverAPIKey, old.HardcoverAPIKey)
+	v.GoodreadsAPIKey = unmaskSecret(v.GoodreadsAPIKey, old.GoodreadsAPIKey)
 	s.Store.ApplyEnv("metadata", &v)
 	if !slices.Contains([]string{"us", "uk", "ca", "au", "de", "fr", "it", "es", "in", "jp"}, v.AudibleRegion) {
 		writeError(w, http.StatusBadRequest, "unknown Audible region")

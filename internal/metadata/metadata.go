@@ -1,6 +1,6 @@
 // Package metadata looks books up in Open Library, Google Books, Hardcover and
-// Audible, merges the answers into one model.Work per book and applies the
-// language filter.
+// Audible (with Goodreads as an optional fallback), merges the answers into one
+// model.Work per book and applies the language filter.
 package metadata
 
 import (
@@ -26,8 +26,10 @@ type Config struct {
 	EnableGoogleBooks bool   `json:"enableGoogleBooks"`
 	EnableHardcover   bool   `json:"enableHardcover"`
 	EnableAudible     bool   `json:"enableAudible"`
+	EnableGoodreads   bool   `json:"enableGoodreads"`
 	GoogleBooksAPIKey string `json:"googleBooksApiKey"` // optional
 	HardcoverAPIKey   string `json:"hardcoverApiKey"`   // required for Hardcover
+	GoodreadsAPIKey   string `json:"goodreadsApiKey"`   // required for Goodreads
 	AudibleRegion     string `json:"audibleRegion"`     // "us","uk","ca","au","de","fr","it","es","in","jp"; default "us"
 
 	// Endpoint overrides (mirrors, tests, demos); empty means the public one.
@@ -36,6 +38,7 @@ type Config struct {
 	GoogleBooksURL       string `json:"googleBooksUrl"`
 	HardcoverURL         string `json:"hardcoverUrl"`
 	AudibleURL           string `json:"audibleUrl"` // replaces the regional API host
+	GoodreadsURL         string `json:"goodreadsUrl"`
 }
 
 // Query is a metadata search.
@@ -67,6 +70,8 @@ type Service struct {
 	coolMu   sync.Mutex
 	cooldown map[string]time.Time
 
+	grThrottle throttle
+
 	now func() time.Time // overridden by tests
 }
 
@@ -79,12 +84,13 @@ func New(cfg Config, hc *http.Client, logger *slog.Logger) *Service {
 		logger = slog.Default()
 	}
 	return &Service{
-		hc:     hc,
-		logger: logger,
-		cache:  newCache(cacheEntries, cacheBytes),
-		cfg:    cfg,
-		gen:    generation(cfg),
-		now:    time.Now,
+		hc:         hc,
+		logger:     logger,
+		cache:      newCache(cacheEntries, cacheBytes),
+		cfg:        cfg,
+		gen:        generation(cfg),
+		grThrottle: newThrottle(goodreadsInterval),
+		now:        time.Now,
 	}
 }
 
@@ -143,6 +149,8 @@ var providers = []provider{
 		func(p model.ProviderIDs) string { return p.HardcoverID }},
 	{"audible", "audible", srcAudible, (*Service).audibleSearch, (*Service).audibleProduct,
 		func(p model.ProviderIDs) string { return p.ASIN }},
+	{"goodreads", "gr", srcGoodreads, (*Service).goodreadsSearch, goodreadsBook,
+		func(model.ProviderIDs) string { return "" }},
 }
 
 func (c Config) enabled(src source) bool {
@@ -155,6 +163,8 @@ func (c Config) enabled(src source) bool {
 		return c.EnableHardcover && c.HardcoverAPIKey != ""
 	case srcAudible:
 		return c.EnableAudible
+	case srcGoodreads:
+		return c.EnableGoodreads && c.GoodreadsAPIKey != ""
 	}
 	return false
 }
@@ -188,15 +198,15 @@ func (s *Service) Search(ctx context.Context, q Query) ([]model.Work, error) {
 	return works, nil
 }
 
-// searchClusters asks every enabled provider and groups the language-allowed
-// answers by book, best first.
+// searchClusters asks every enabled provider but the fallback ones and groups
+// the language-allowed answers by book, best first.
 func (s *Service) searchClusters(ctx context.Context, cfg Config, sq searchQuery) ([]*cluster, error) {
 	lists := make([][]*candidate, len(providers))
 	errs := make([]error, len(providers))
 	var wg sync.WaitGroup
 	enabled := 0
 	for i, p := range providers {
-		if !cfg.enabled(p.src) {
+		if p.src.fallback() || !cfg.enabled(p.src) {
 			continue
 		}
 		enabled++
@@ -258,7 +268,7 @@ func (s *Service) Get(ctx context.Context, foreignID string) (*model.Work, error
 func (s *Service) GetPinned(ctx context.Context, foreignID string, pins model.ProviderIDs) (*model.Work, error) {
 	prefix, id, ok := strings.Cut(foreignID, ":")
 	i := slices.IndexFunc(providers, func(p provider) bool { return p.prefix == prefix })
-	if !ok || i < 0 {
+	if !ok || i < 0 || providers[i].src.fallback() {
 		return nil, ErrNotFound
 	}
 	cfg := s.config()
@@ -405,8 +415,9 @@ func (s *Service) Test(ctx context.Context, name string) error {
 		return fmt.Errorf("metadata: unknown provider %q", name)
 	}
 	cfg := s.config()
-	if providers[i].src == srcHardcover && cfg.HardcoverAPIKey == "" {
-		return errors.New("metadata: hardcover: API key is required")
+	if src := providers[i].src; src == srcHardcover && cfg.HardcoverAPIKey == "" ||
+		src == srcGoodreads && cfg.GoodreadsAPIKey == "" {
+		return fmt.Errorf("metadata: %s: API key is required", name)
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()

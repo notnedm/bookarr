@@ -27,6 +27,7 @@ func serveJSON(body string) http.HandlerFunc {
 // testEndpoints points every provider of cfg at base.
 func testEndpoints(cfg Config, base string) Config {
 	cfg.OpenLibraryURL, cfg.GoogleBooksURL, cfg.HardcoverURL, cfg.AudibleURL = base+"/ol", base+"/gb", base+"/hc", base+"/au"
+	cfg.GoodreadsURL = base + "/gr"
 	return cfg
 }
 

@@ -44,6 +44,7 @@ var allowedHosts = []string{
 	"books.google.com",
 	"books.googleusercontent.com",
 	"assets.hardcover.app",
+	"i.gr-assets.com",
 	"m.media-amazon.com",
 	"images-na.ssl-images-amazon.com",
 	"plex.tv",

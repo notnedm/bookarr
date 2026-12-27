@@ -18,7 +18,7 @@ const hcSearchQuery = `query Search($query: String!, $perPage: Int!) {
 
 const hcBookQuery = `query Book($id: Int!) {
   books(where: {id: {_eq: $id}}, limit: 1) {
-    id title subtitle description release_date release_year pages rating ratings_count
+    id title subtitle description release_date release_year pages rating ratings_count cached_tags
     image { url }
     contributions { author { name } }
     book_series { position series { id name } }
@@ -101,7 +101,11 @@ type hcBookRow struct {
 		} `json:"author"`
 	} `json:"contributions"`
 	BookSeries []hcSeriesRef `json:"book_series"`
-	Editions   []struct {
+	// Tags are grouped by category ("Genre", "Mood", "Tag", …).
+	Tags map[string][]struct {
+		Tag string `json:"tag"`
+	} `json:"cached_tags"`
+	Editions []struct {
 		ISBN10   string `json:"isbn_10"`
 		ISBN13   string `json:"isbn_13"`
 		Language *struct {
@@ -118,6 +122,17 @@ func (b *hcBookRow) candidate(id string, want []string) *candidate {
 			w.Authors = append(w.Authors, model.AuthorRef{Name: c.Author.Name})
 		}
 	}
+	var genres, tags []string
+	for category, list := range b.Tags {
+		for _, t := range list {
+			tags = append(tags, t.Tag)
+			if category == "Genre" {
+				genres = append(genres, t.Tag)
+			}
+		}
+	}
+	w.Genres = cleanGenres(genres)
+	w.Sensitive = IsSensitive(b.Title, tags)
 	var isbns, langs []string
 	for _, e := range b.Editions {
 		isbns = append(isbns, e.ISBN13, e.ISBN10)
@@ -185,7 +200,7 @@ func (s *Service) hcSearch(ctx context.Context, cfg Config, q searchQuery) ([]*c
 		for _, name := range d.AuthorNames {
 			w.Authors = append(w.Authors, model.AuthorRef{Name: name})
 		}
-		w.Genres = firstN(d.Genres, maxGenres)
+		w.Genres = cleanGenres(d.Genres)
 		w.Sensitive = IsSensitive(d.Title, d.Genres)
 		if f := d.FeaturedSeries; f != nil && f.Series.Name != "" {
 			f.apply(&w)

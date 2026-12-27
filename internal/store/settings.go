@@ -61,8 +61,10 @@ type MetadataSettings struct {
 	EnableGoogleBooks bool   `json:"enableGoogleBooks"`
 	EnableHardcover   bool   `json:"enableHardcover"`
 	EnableAudible     bool   `json:"enableAudible"`
+	EnableGoodreads   bool   `json:"enableGoodreads"`
 	GoogleBooksAPIKey string `json:"googleBooksApiKey"`
 	HardcoverAPIKey   string `json:"hardcoverApiKey"`
+	GoodreadsAPIKey   string `json:"goodreadsApiKey"`
 	AudibleRegion     string `json:"audibleRegion"`
 
 	OpenLibraryURL       string `json:"openLibraryUrl"`
@@ -70,6 +72,7 @@ type MetadataSettings struct {
 	GoogleBooksURL       string `json:"googleBooksUrl"`
 	HardcoverURL         string `json:"hardcoverUrl"`
 	AudibleURL           string `json:"audibleUrl"`
+	GoodreadsURL         string `json:"goodreadsUrl"`
 }
 
 // Acquisition is the "acquisition" settings section.
