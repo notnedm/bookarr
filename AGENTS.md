@@ -43,6 +43,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:
 
 - Every `feat:` updates the README feature list, the `site/index.html` feature tiles and the relevant `site/docs/` page in the same pull request.
 - A UI change regenerates the affected screenshots with the demo (`tools/demo/README.md`).
+- Mobile-first features (player, reader, installable app) get a phone screenshot as well.
 - Screenshots and the hero never show seasonal or time-limited features (Unbound) or real user data.
 
 ## Docs maintenance checklist

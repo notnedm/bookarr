@@ -10,6 +10,10 @@ Your users request ebooks and audiobooks; Bookarr finds, downloads and files the
 
 ![Bookarr Discover page](site/assets/screenshots/discover.webp)
 
+Installs on your phone as an app and plays saved audiobooks offline:
+
+<img src="site/assets/screenshots/listen-mobile.webp" width="260" alt="Audiobook player on a phone with cover, chapter progress, speed, sleep timer and Save for offline">
+
 ## Features
 
 - Requests with approval, for ebooks and audiobooks separately

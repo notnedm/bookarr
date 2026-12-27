@@ -56,7 +56,7 @@ export function ContentPanel({ book, type, onRequest }: ContentPanelProps) {
   const kindleBest = files.find((f) => f.format === kindleFormat)
 
   return (
-    <section aria-label={MEDIA_LABELS[type]} className="flex flex-col rounded-xl bg-gray-800 p-5 ring-1 ring-gray-700">
+    <section aria-label={MEDIA_LABELS[type]} className="flex min-w-0 flex-col rounded-xl bg-gray-800 p-5 ring-1 ring-gray-700">
       <header className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold text-white">
           {MEDIA_LABELS[type]}

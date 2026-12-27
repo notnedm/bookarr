@@ -137,7 +137,7 @@ export function BookPage() {
 
       {parts.length > 0 && <CollectionPanel key={book.foreignId} book={book} parts={parts} />}
 
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
+      <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
         {MEDIA_TYPES.map((type) => (
           <ContentPanel key={type} book={book} type={type} onRequest={(initial) => setRequest({ open: true, initial })} />
         ))}

@@ -65,6 +65,17 @@ Paths below are relative to the printed URL.
 | `about.webp` | `/settings/about` | version 0.3.0 and the system table |
 | `preview.webp` | `/book/ol:OL9000001W` → eye button on the EPUB | the preview modal on chapter "The Cyclone" with the **Aa** settings popover open |
 
+### Phone screenshots
+
+Use a 390×844 viewport with `deviceScaleFactor: 3`, `isMobile: true` and
+`hasTouch: true` (1170×2532 images).
+
+| File | Page | What must be visible |
+|---|---|---|
+| `listen-mobile.webp` | `/listen/<Oz audiobook media id>` | the player a few minutes into "The Road Through the Forest", sleep timer "End of chapter" |
+| `reader-mobile.webp` | `/book/ol:OL9000001W` → eye button on the EPUB | the EPUB reader on chapter "The Cyclone", `prefers-color-scheme: dark` (System theme). Chromium lays out the sandboxed iframe at width ÷ deviceScaleFactor, so take this one at deviceScaleFactor 1 and save with `clip: {x: 0, y: 0, width: 390, height: 844, scale: 3}` |
+| `discover-mobile.webp` | `/` | Discover with rows of covers and the bottom tab bar |
+
 The seeded notification agents point at `example.com` hosts. Do not press their
 Test buttons while taking screenshots.
 
