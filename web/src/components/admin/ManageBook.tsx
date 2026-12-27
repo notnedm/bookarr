@@ -6,6 +6,8 @@ import { useQualityProfiles, useRootFolders } from '../../api/hooks'
 import { MEDIA_LABELS, MEDIA_TYPES, Permission, type BookDTO, type HistoryDTO, type MediaFileDTO, type MediaType } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { AddDownloadButton } from './AddDownloadModal'
+import { HistorySource } from './HistorySource'
+import { UploadFilesButton } from './UploadFilesModal'
 import { MediaPill, StatusBadge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Checkbox, Select, Toggle } from '../ui/form'
@@ -226,6 +228,7 @@ function MediaCard({ book, bookId, type, history }: MediaCardProps) {
           Interactive search
         </Button>
         <AddDownloadButton path={path} type={type} />
+        <UploadFilesButton bookId={bookId} type={type} />
       </div>
 
       <div>
@@ -256,7 +259,7 @@ function MediaCard({ book, bookId, type, history }: MediaCardProps) {
             {history.map((item) => (
               <li key={item.id} className="flex items-start gap-2 text-xs">
                 <EventBadge event={item.event} />
-                <span className="min-w-0 flex-1 break-all text-gray-400">{item.sourceTitle}</span>
+                <HistorySource item={item} />
                 <time className="whitespace-nowrap text-gray-500">{formatRelativeTime(item.createdAt)}</time>
               </li>
             ))}

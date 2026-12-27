@@ -18,6 +18,8 @@ import (
 type importTarget struct {
 	media *store.BookMedia
 	book  *store.Book
+	// upload is set for a staged upload, which is always moved into place.
+	upload *uploadInfo
 }
 
 func (s *Service) target(ctx context.Context, mediaID int64) (importTarget, error) {
@@ -30,6 +32,14 @@ func (s *Service) target(ctx context.Context, mediaID int64) (importTarget, erro
 		return importTarget{}, err
 	}
 	return importTarget{media: m, book: b}, nil
+}
+
+type downloadKey struct{}
+
+// WithDownload marks the imports run with ctx as coming from a download, so
+// that their history can be traced back to it.
+func WithDownload(ctx context.Context, downloadID int64) context.Context {
+	return context.WithValue(ctx, downloadKey{}, downloadID)
 }
 
 // ImportDownload organises the files at localPath (a file or folder) under the
@@ -317,6 +327,9 @@ func (s *Service) organiseFiles(ctx context.Context, t importTarget, source stri
 		return 0, err
 	}
 	found, dest, dsts, names, mm, root := p.found, p.dest, p.dsts, p.names, p.mm, p.root
+	if t.upload != nil {
+		mm.ImportMode = "move"
+	}
 	if err := s.checkSources(ctx, m.ID, found); err != nil {
 		return 0, err
 	}
@@ -409,8 +422,29 @@ func (s *Service) finishImport(ctx context.Context, t importTarget, rootID int64
 		model.RequestApproved, model.RequestPending, model.RequestFailed); err != nil {
 		return err
 	}
-	s.addHistory(ctx, t.book.ID, m.ID, m.MediaType, "imported", filepath.Base(source),
-		map[string]any{"source": source, "files": files})
+	// The ids say which files a later "blocklist and remove" may delete (§20.4).
+	rows, err := s.st.ListFiles(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, 0, len(files))
+	for _, name := range files {
+		path := filepath.Join(folder, filepath.FromSlash(name))
+		if i := slices.IndexFunc(rows, func(f store.MediaFile) bool { return f.Path == path }); i >= 0 {
+			ids = append(ids, rows[i].ID)
+		}
+	}
+	data := map[string]any{"source": source, "files": files, "fileIds": ids}
+	if id, ok := ctx.Value(downloadKey{}).(int64); ok {
+		data["downloadId"] = id
+	}
+	if u := t.upload; u != nil {
+		// Neither the staging path nor a download id means anything here.
+		s.addHistory(ctx, t.book.ID, m.ID, m.MediaType, "uploaded", strings.Join(u.names, ", "),
+			map[string]any{"files": u.names, "size": u.size, "user": u.user, "fileIds": ids})
+		return nil
+	}
+	s.addHistory(ctx, t.book.ID, m.ID, m.MediaType, "imported", filepath.Base(source), data)
 	return nil
 }
 

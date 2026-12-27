@@ -70,6 +70,8 @@ BOOKARR__NOTIFICATIONS__SMTPPASSWORD_FILE=/run/secrets/smtp_password</code></pre
 <tr><th scope="row"><code>BOOKARR__CACHE__IMAGEMAXMB</code></th><td><code>512</code></td><td>Size limit in MB of cached images not used by library books</td></tr>
 <tr><th scope="row"><code>BOOKARR__CACHE__IMAGEHOSTS</code></th><td>empty</td><td>Extra hosts the image proxy may fetch from, comma separated</td></tr>
 <tr><th scope="row"><code>BOOKARR__CONVERSION__CONCURRENCY</code></th><td><code>1</code></td><td>Kindle conversions run at once, at most 4</td></tr>
+<tr><th scope="row"><code>BOOKARR__UPLOAD__MAXSIZEMB</code></th><td><code>20480</code></td><td>Size limit in MB of one <a href="requests-and-library.html#uploads">upload</a>, all files together</td></tr>
+<tr><th scope="row"><code>BOOKARR__UPLOAD__TEMPDIR</code></th><td><code>&lt;configdir&gt;/uploads</code></td><td>Where uploads wait for import; a folder on the media volume, e.g. <code>/data/uploads</code>, avoids a second copy</td></tr>
 </tbody>
 </table>
 </div>
@@ -225,6 +227,7 @@ BOOKARR__NOTIFICATIONS__EMAILEXTRARECIPIENTS=admin@example.com</code></pre></div
 <tr><th scope="row"><code>BOOKARR__GENERAL__DEFAULTPERMISSIONS</code></th><td><code>80</code></td><td><a href="settings.html#users">Permissions</a> of new users</td></tr>
 <tr><th scope="row"><code>BOOKARR__GENERAL__NEWPLEXUSERACCESS</code></th><td><code>true</code></td><td>Let users of the Plex server sign in</td></tr>
 <tr><th scope="row"><code>BOOKARR__GENERAL__HIDEAVAILABLE</code></th><td><code>false</code></td><td>Hide available books</td></tr>
+<tr><th scope="row"><code>BOOKARR__GENERAL__HIDESENSITIVE</code></th><td><code>true</code></td><td>Hide <a href="reading.html#hidden">sensitive content</a> on Discover</td></tr>
 </tbody>
 </table>
 </div>

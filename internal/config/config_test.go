@@ -75,6 +75,29 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadUpload(t *testing.T) {
+	setenv(t, nil)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Upload.MaxSizeMB != 20480 || c.Upload.TempDir != filepath.Join(c.DataDir, "uploads") {
+		t.Fatalf("defaults = %+v", c.Upload)
+	}
+	dir := t.TempDir()
+	setenv(t, map[string]string{"BOOKARR__UPLOAD__MAXSIZEMB": "5", "BOOKARR__UPLOAD__TEMPDIR": dir})
+	if c, err = Load(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Upload.MaxSizeMB != 5 || c.Upload.TempDir != dir || len(c.Warnings) != 0 {
+		t.Fatalf("upload = %+v, warnings %q", c.Upload, c.Warnings)
+	}
+	setenv(t, map[string]string{"BOOKARR__UPLOAD__MAXSIZEMB": "0"})
+	if _, err := Load(); err == nil {
+		t.Error("a limit of 0 was accepted")
+	}
+}
+
 func TestLoadCache(t *testing.T) {
 	setenv(t, map[string]string{"BOOKARR__CACHE__IMAGEHOSTS": " Img.Example.org, *.cdn.example ,"})
 	c, err := Load()

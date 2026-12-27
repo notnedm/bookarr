@@ -76,6 +76,7 @@ func (v *gbVolume) candidate() *candidate {
 		Genres:        firstN(i.Categories, maxGenres),
 		Rating:        i.AverageRating,
 		RatingCount:   i.RatingsCount,
+		Sensitive:     IsSensitive(i.Title, i.Categories),
 	}
 	for _, name := range i.Authors {
 		w.Authors = append(w.Authors, model.AuthorRef{Name: name})

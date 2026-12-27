@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,13 @@ type Config struct {
 	Auth     AuthConfig // BOOKARR__AUTH__METHOD / __METHODS (docs/ARCHITECTURE.md §12.1)
 	OIDC     OIDCConfig // BOOKARR__OIDC__*
 	Cache    CacheConfig
+	Upload   UploadConfig
+}
+
+// UploadConfig bounds book uploads and says where they are staged.
+type UploadConfig struct {
+	MaxSizeMB int    // BOOKARR__UPLOAD__MAXSIZEMB, default 20480
+	TempDir   string // BOOKARR__UPLOAD__TEMPDIR, default <configdir>/uploads
 }
 
 // CacheConfig bounds the third-party image cache.
@@ -133,6 +141,14 @@ func Load() (Config, error) {
 	}
 	if c.Cache.ImageMaxMB, err = vars.takeInt("BOOKARR__CACHE__IMAGEMAXMB", 512, 1, 1<<20); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	if c.Upload.MaxSizeMB, err = vars.takeInt("BOOKARR__UPLOAD__MAXSIZEMB", 20480, 1, 1<<30); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	c.Upload.TempDir = vars.take("BOOKARR__UPLOAD__TEMPDIR", filepath.Join(c.DataDir, "uploads"))
+	// Absolute, so that staged files compare like the ones in the library.
+	if c.Upload.TempDir, err = filepath.Abs(c.Upload.TempDir); err != nil {
+		return Config{}, fmt.Errorf("config: BOOKARR__UPLOAD__TEMPDIR: %w", err)
 	}
 	for _, host := range strings.Split(vars.take("BOOKARR__CACHE__IMAGEHOSTS", ""), ",") {
 		host = strings.ToLower(strings.TrimSpace(host))

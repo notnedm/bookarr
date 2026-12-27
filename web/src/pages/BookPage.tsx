@@ -9,6 +9,7 @@ import { ManageBook } from '../components/admin/ManageBook'
 import { CollectionPanel } from '../components/book/CollectionPanel'
 import { ContentPanel } from '../components/book/ContentPanel'
 import { CoverImage } from '../components/book/CoverImage'
+import { HideMenu } from '../components/book/HideMenu'
 import { RequestModal } from '../components/book/RequestModal'
 import { ShelfDetails, ShelfMenu } from '../components/shelf/ShelfMenu'
 import { authorPath, isRequestable, publishedYear, seriesPath } from '../components/book/util'
@@ -128,6 +129,7 @@ export function BookPage() {
               Request
             </Button>
           )}
+          <HideMenu book={book} />
         </div>
       </header>
 

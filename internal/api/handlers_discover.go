@@ -58,9 +58,13 @@ func pageNumber(r *http.Request) int {
 
 // writeWorks responds with one page of provider results. Providers report no
 // total, so while more may follow the total is set just past this page.
-func (s *Server) writeWorks(w http.ResponseWriter, r *http.Request, works []model.Work, page int, more, hideAvailable bool) {
+func (s *Server) writeWorks(w http.ResponseWriter, r *http.Request, works []model.Work, page int, more, hideAvailable bool, sf surface, query string) {
 	books, err := s.bookDTOs(r.Context(), works, currentUser(r))
 	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if books, err = s.curate(r, books, sf, query, true); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -128,7 +132,7 @@ func (s *Server) discover(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	// Language filtering can shorten a page that is not the last one.
-	s.writeWorks(w, r, works, page, len(works) > 0, general.HideAvailable)
+	s.writeWorks(w, r, works, page, len(works) > 0, general.HideAvailable, browseSurface(r), "")
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +161,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		s.failUpstream(w, r, "Metadata search failed", err)
 		return
 	}
-	s.writeWorks(w, r, works, page, len(works) >= discoverPageSize, false)
+	s.writeWorks(w, r, works, page, len(works) >= discoverPageSize, false, surfaceSearch, text)
 }
 
 func (s *Server) handleRecentlyAdded(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +173,10 @@ func (s *Server) handleRecentlyAdded(w http.ResponseWriter, r *http.Request) {
 	}
 	dtos, err := s.libraryDTOs(ctx, books, currentUser(r))
 	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if dtos, err = s.curate(r, dtos, browseSurface(r), "", false); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -214,7 +222,7 @@ func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, books[0])
+	s.writeBookPage(w, r, books)
 }
 
 func (s *Server) writeLocalBook(w http.ResponseWriter, r *http.Request, b *store.Book) {
@@ -223,7 +231,26 @@ func (s *Server) writeLocalBook(w http.ResponseWriter, r *http.Request, b *store
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, books[0])
+	s.writeBookPage(w, r, books)
+}
+
+// writeBookPage writes the single book of a book page, with its hidden state
+// and admin marks (§20.5).
+func (s *Server) writeBookPage(w http.ResponseWriter, r *http.Request, books []model.BookDTO) {
+	marks, err := s.Store.HiddenMarks(r.Context(), currentUser(r).ID, books)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	book, mark := &books[0], marks[0]
+	switch {
+	case mark.Everyone:
+		book.Hidden = "everyone"
+	case mark.Mine:
+		book.Hidden = "me"
+	}
+	book.Sensitive = !mark.Allowed && (book.Sensitive || mark.Sensitive)
+	writeJSON(w, http.StatusOK, book)
 }
 
 func (s *Server) refreshInBackground(bookID int64) {
@@ -253,6 +280,11 @@ func (s *Server) handleAuthor(w http.ResponseWriter, r *http.Request) {
 	}
 	books, err := s.bookDTOs(ctx, author.Works, currentUser(r))
 	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// An author page is dug into explicitly: only omnibus records go.
+	if books, err = s.curate(r, books, surfaceSearch, "", true); err != nil {
 		s.fail(w, r, err)
 		return
 	}

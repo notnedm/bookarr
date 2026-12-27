@@ -82,6 +82,7 @@ func (d *olDoc) candidate(covers string, want []string) *candidate {
 		RatingCount:   d.RatingsCount,
 		PublishedDate: normDate(d.FirstPublishDate),
 		CoverURL:      olCover(covers, "b", max(d.CoverI, d.CoverID, first(d.Covers))),
+		Sensitive:     IsSensitive(d.Title, d.Subject) || IsSensitive(d.Title, d.Subjects),
 	}
 	if d.FirstPublishYear > 0 {
 		w.PublishedDate = strconv.Itoa(d.FirstPublishYear)
@@ -340,6 +341,7 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 		Description:   strings.TrimSpace(string(rec.Description)),
 		CoverURL:      olCover(s.config().olCovers(), "b", first(rec.Covers)),
 		PublishedDate: normDate(rec.FirstPublishDate),
+		Sensitive:     IsSensitive(rec.Title, rec.Subjects),
 	}
 	// "series:<name>" subjects are Open Library's series tags, not genres.
 	for _, subject := range rec.Subjects {

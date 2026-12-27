@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -41,6 +42,59 @@ func writeAudio(path string, minutes int) error {
 		return err
 	}
 	return os.Truncate(path, size)
+}
+
+// ozChapterTitles are the chapters of The Wonderful Wizard of Oz, for the
+// player screenshot.
+var ozChapterTitles = []string{
+	"The Cyclone", "The Council with the Munchkins", "How Dorothy Saved the Scarecrow",
+	"The Road Through the Forest", "The Rescue of the Tin Woodman", "The Cowardly Lion",
+	"The Journey to the Great Oz", "The Deadly Poppy Field", "The Queen of the Field Mice",
+	"The Guardian of the Gates", "The Wonderful City of Oz", "The Search for the Wicked Witch",
+	"The Rescue", "The Winged Monkeys", "The Discovery of Oz, the Terrible",
+	"The Magic Art of the Great Humbug", "How the Balloon Was Launched", "Away to the South",
+	"Attacked by the Fighting Trees", "The Dainty China Country", "The Lion Becomes the King of Beasts",
+	"The Country of the Quadlings", "Glinda the Good Witch Grants Dorothy's Wish", "Home Again",
+}
+
+// writeChapteredAudio writes a silent M4B of the given length with chapters,
+// so the player shows a real timeline. It needs ffmpeg; without it the file is
+// writeAudio's chapterless one.
+func writeChapteredAudio(path string, minutes int, titles []string) error {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return writeAudio(path, minutes)
+	}
+	total := minutes * 60_000 // milliseconds
+	var meta strings.Builder
+	meta.WriteString(";FFMETADATA1\n")
+	// Chapters of uneven length (±20 %), adding up to the whole book.
+	weights, sum := make([]int, len(titles)), 0
+	for i := range weights {
+		weights[i] = 80 + (i*37)%41
+		sum += weights[i]
+	}
+	start := 0
+	for i, title := range titles {
+		end := start + total*weights[i]/sum
+		if i == len(titles)-1 {
+			end = total
+		}
+		fmt.Fprintf(&meta, "[CHAPTER]\nTIMEBASE=1/1000\nSTART=%d\nEND=%d\ntitle=%s\n", start, end, strings.NewReplacer("=", `\=`, ";", `\;`, "#", `\#`).Replace(title))
+		start = end
+	}
+	metaPath := path + ".ffmeta"
+	if err := writeFile(metaPath, []byte(meta.String())); err != nil {
+		return err
+	}
+	defer os.Remove(metaPath)
+	cmd := exec.Command(ffmpeg, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
+		"-i", metaPath, "-map", "0:a", "-map_metadata", "1", "-map_chapters", "1",
+		"-t", fmt.Sprint(minutes*60), "-c:a", "aac", "-b:a", "8k", "-f", "mp4", path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("ffmpeg: %v: %s", err, out)
+	}
+	return nil
 }
 
 // ozChapters are the openings of the first three chapters of The Wonderful

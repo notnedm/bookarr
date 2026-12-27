@@ -24,7 +24,7 @@ import (
 )
 
 // version is what the demo instance reports on its About page.
-const version = "0.3.0"
+const version = "0.5.0"
 
 func main() {
 	log.SetFlags(0)

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import useSWR from 'swr'
 import { api } from '../../../api/client'
 import type { BlocklistItem } from '../../../api/types'
+import { SourceLink } from '../../../components/admin/HistorySource'
 import { Loadable } from '../../../components/admin/Loadable'
 import { useAction } from '../../../components/admin/useAction'
 import { MediaPill } from '../../../components/ui/Badge'
@@ -45,7 +46,9 @@ export function BlocklistPage() {
                     )}{' '}
                     {item.mediaType && <MediaPill type={item.mediaType} />}
                   </Td>
-                  <Td className="min-w-64 break-all text-white">{item.sourceTitle}</Td>
+                  <Td className="min-w-64 break-all text-white">
+                    <SourceLink title={item.sourceTitle} url={item.infoUrl} />
+                  </Td>
                   <Td>{item.indexer}</Td>
                   <Td className="min-w-40">{item.reason}</Td>
                   <Td className="whitespace-nowrap">{formatDate(item.createdAt)}</Td>

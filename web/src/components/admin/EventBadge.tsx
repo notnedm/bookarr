@@ -5,6 +5,8 @@ const EVENTS: Record<string, [string, BadgeColor]> = {
   imported: ['Imported', 'green'],
   converted: ['Converted', 'sky'],
   renamed: ['Renamed', 'sky'],
+  uploaded: ['Uploaded', 'green'],
+  blocklisted: ['Blocklisted', 'red'],
   downloadFailed: ['Download failed', 'red'],
   importFailed: ['Import failed', 'red'],
   fileDeleted: ['File deleted', 'yellow'],

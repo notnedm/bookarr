@@ -24,13 +24,13 @@ export function DiscoverPage() {
     <div className="space-y-6">
       <SetupBanner />
       <UnboundBanner />
-      <BookSlider title="Recently Added" path="discover/recently-added" href="/library?sort=added" emptyMessage="Nothing in the library yet." />
+      <BookSlider title="Recently Added" path="discover/recently-added?home=1" href="/library?sort=added" emptyMessage="Nothing in the library yet." />
       <RecentRequests />
-      <BookSlider title="Trending" path="discover/trending?page=1" href="/discover/trending" />
+      <BookSlider title="Trending" path="discover/trending?page=1&home=1" href="/discover/trending" />
       <SeriesSlider />
       <ComicsSection />
       {SUBJECTS.map((subject) => (
-        <BookSlider key={subject} title={subjectLabel(subject)} path={`discover/subject/${subject}?page=1`} href={`/discover/subject/${subject}`} />
+        <BookSlider key={subject} title={subjectLabel(subject)} path={`discover/subject/${subject}?page=1&home=1`} href={`/discover/subject/${subject}`} />
       ))}
     </div>
   )

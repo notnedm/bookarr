@@ -10,6 +10,11 @@ export const SHELF_COLORS: Record<ShelfStatus, string> = { want: 'bg-indigo-500'
 /** Whether a shelf book comes from an import no provider could match: it has no book page. */
 export const isImported = (foreignId: string) => foreignId.startsWith('import:')
 
+/** Whether Unbound is promoted: 1 December to 15 January. */
+export function inUnboundSeason(now = new Date()): boolean {
+  return now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 15)
+}
+
 /** The year an Unbound is about: until 15 January it is still the one just ending. */
 export function unboundYear(now = new Date()): number {
   return now.getMonth() === 0 && now.getDate() <= 15 ? now.getFullYear() - 1 : now.getFullYear()

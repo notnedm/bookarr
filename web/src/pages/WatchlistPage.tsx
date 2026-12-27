@@ -11,7 +11,7 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { ImportModal } from '../components/shelf/ImportModal'
 import { ShelfButton } from '../components/shelf/ShelfButton'
 import { StarRating } from '../components/shelf/StarRating'
-import { SHELF_LABELS, SHELF_STATUSES, isImported, unboundYear } from '../components/shelf/util'
+import { SHELF_LABELS, SHELF_STATUSES, inUnboundSeason, isImported, unboundYear } from '../components/shelf/util'
 import { Button, buttonClasses } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/feedback'
 import { Select } from '../components/ui/form'
@@ -23,7 +23,7 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-4 sm:grid-
 const EMPTY: Record<ShelfStatus, [string, string]> = {
   want: ['Nothing on your list yet', 'Tap the bookmark on any book to remember it for later.'],
   reading: ['Not reading anything', 'Mark a book as Reading to keep track of it here.'],
-  finished: ['No finished books yet', 'Mark books as finished to build your Unbound.'],
+  finished: ['No finished books yet', 'Mark books as finished to keep your reading history.'],
 }
 
 export function WatchlistPage() {
@@ -33,9 +33,9 @@ export function WatchlistPage() {
   const page = Math.max(1, Number(params.get('page')) || 1)
   const counts = useShelfCounts().data
   const { data, error } = useShelfList(tab, sort, PAGE_SIZE, (page - 1) * PAGE_SIZE)
-  const years = useUnboundYears().data?.years
-  // This year's when there is something in it, else the newest that has.
-  const year = years?.includes(unboundYear()) ? unboundYear() : years?.[0]
+  const year = unboundYear()
+  // Off season nothing is fetched, so the Unbound card stays hidden.
+  const years = useUnboundYears(inUnboundSeason()).data?.years
   const [importing, setImporting] = useState(false)
 
   function update(changes: Record<string, string>) {
@@ -71,7 +71,7 @@ export function WatchlistPage() {
         </Select>
       </PageHeader>
 
-      {year && (
+      {years?.includes(year) && (
         <Link
           to={`/unbound/${year}`}
           className="mb-6 flex items-center gap-3 rounded-xl bg-gradient-to-r from-indigo-600/30 to-purple-600/30 p-4 ring-1 ring-indigo-500/50 transition hover:ring-indigo-400"

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/notnedm/bookarr/internal/downloadclient"
+	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/notify"
 	"github.com/notnedm/bookarr/internal/store"
@@ -408,7 +409,7 @@ func (s *Service) importCompleted(ctx context.Context, c completed) error {
 		if c.pack {
 			imported, err = s.lib.ImportPack(ctx, d.ID, c.path, c.media)
 		} else {
-			imported, err = s.lib.ImportDownload(ctx, c.media[0], c.path)
+			imported, err = s.lib.ImportDownload(library.WithDownload(ctx, d.ID), c.media[0], c.path)
 		}
 		// A retried pack may find everything already imported.
 		if err == nil && imported == 0 && !c.pack {

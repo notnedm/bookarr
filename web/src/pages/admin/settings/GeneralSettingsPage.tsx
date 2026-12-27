@@ -7,12 +7,13 @@ import { EnvHint } from '../../../components/admin/EnvHint'
 import { LanguagePicker } from '../../../components/admin/LanguagePicker'
 import { PermissionFields } from '../../../components/admin/permissions'
 import { SettingsForm } from '../../../components/admin/SettingsForm'
+import { HiddenList } from '../../../components/book/HideMenu'
 import { useAction } from '../../../components/admin/useAction'
 import { useSettings } from '../../../components/admin/useSettings'
 import { Button } from '../../../components/ui/Button'
 import { TextInput, Toggle } from '../../../components/ui/form'
 import { ConfirmDialog } from '../../../components/ui/Modal'
-import { SettingsRow } from '../../../components/ui/settings'
+import { SettingsRow, SettingsSection } from '../../../components/ui/settings'
 import { useToast } from '../../../components/ui/Toast'
 
 export function GeneralSettingsPage() {
@@ -20,6 +21,7 @@ export function GeneralSettingsPage() {
   const { set, isEnvManaged, envVar } = settings
   const isAdmin = useAuth().can(Permission.Admin)
   return (
+    <>
     <SettingsForm title="General" settings={settings}>
       {(value) => (
         <>
@@ -47,6 +49,10 @@ export function GeneralSettingsPage() {
             <Toggle label="New Plex user access" disabled={isEnvManaged('newPlexUserAccess')} checked={value.newPlexUserAccess} onChange={(newPlexUserAccess) => set({ newPlexUserAccess })} />
             <EnvHint vars={[envVar('newPlexUserAccess')]} />
           </SettingsRow>
+          <SettingsRow label="Hide sensitive content on Discover" description="Keeps books about hate symbols and the like off the Discover home page. Search and section pages still show them.">
+            <Toggle label="Hide sensitive content on Discover" disabled={isEnvManaged('hideSensitive')} checked={value.hideSensitive} onChange={(hideSensitive) => set({ hideSensitive })} />
+            <EnvHint vars={[envVar('hideSensitive')]} />
+          </SettingsRow>
           {isAdmin && (
             <SettingsRow label="API key" description="Send as the X-Api-Key header for automation.">
               <ApiKey envManaged={!!value.apiKeyEnvManaged} />
@@ -56,6 +62,12 @@ export function GeneralSettingsPage() {
         </>
       )}
     </SettingsForm>
+    <SettingsSection title="Hidden for everyone" description="Books hidden from Discover for all users, and books marked sensitive or not sensitive.">
+      <div className="pt-2">
+        <HiddenList everyone />
+      </div>
+    </SettingsSection>
+    </>
   )
 }
 

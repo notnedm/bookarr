@@ -153,3 +153,22 @@ func TestDamagedFilesAreNotErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestTidyShortChapters(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		duration float64
+		in, want []Chapter
+	}{
+		{"spillover", 10, []Chapter{{"a", 0, 0}, {"b", 0.5, 0}, {"c", 5, 0}, {"d", 9.5, 0}},
+			[]Chapter{{"b", 0.5, 5}, {"c", 5, 10}}},
+		{"all short keeps the longest", 1.2, []Chapter{{"a", 0, 0}, {"b", 0.3, 0}},
+			[]Chapter{{"b", 0.3, 1.2}}},
+		{"unknown duration keeps the last", 0, []Chapter{{"a", 0, 0}, {"b", 0, 0}},
+			[]Chapter{{"b", 0, 0}}},
+	} {
+		if got := tidy(c.in, c.duration); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}

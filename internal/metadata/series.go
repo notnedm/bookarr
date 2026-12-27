@@ -41,6 +41,8 @@ var (
 	// seriesLabel matches "Name, #2", "Name ; book 2", "Name Vol. 2".
 	seriesLabel = regexp.MustCompile(`(?i)^\s*(.*?[^\s,;:(])[\s,;:]*(?:#|\bbook |\bbk\.? ?|\bvol(?:ume|\.)? ?)\s*(\d+(?:\.\d+)?)\s*$`)
 	titleLabel  = regexp.MustCompile(`\(([^()]+)\)\s*$`)
+	// boxWords matches, in normalised text, the wording IsOmnibus goes by.
+	boxWords = regexp.MustCompile(`\b(box(ed)? set|boxset|omnibus|(trilogy|quartet) box(ed)?)\b`)
 	// positionRange marks box sets listed inside their own series.
 	positionRange = regexp.MustCompile(`^\s*\d+(\.\d+)?\s*[-–,&]\s*\d+`)
 	// seriesNoise is the wording around a series name, in normalised text.
@@ -138,14 +140,26 @@ func (s *Service) Series(ctx context.Context, foreignID string, languages []stri
 	return d, nil
 }
 
+// IsOmnibus tells whether the wording of a record says it holds several books of
+// a series; such a record is never a member of one. It is narrower than
+// FormatOf: a "collection" of stories or poems is a book of its own.
+func IsOmnibus(title, subtitle string) bool {
+	for _, s := range []string{title, subtitle} {
+		if strings.Contains(s, " / ") || bookRange.MatchString(s) {
+			return true
+		}
+	}
+	return boxWords.MatchString(normalize(title + " " + subtitle))
+}
+
 // orderSeries keeps the first work of every position and title (works arrive in
-// preference order), drops ranged box sets, and sorts numbered works first.
+// preference order), drops box sets and other omnibus records, and sorts numbered works first.
 func orderSeries(works []model.Work) []model.Work {
 	positions := make(map[float64]bool, len(works))
 	titles := make(map[string]bool, len(works))
 	out := make([]model.Work, 0, len(works))
 	for _, w := range works {
-		if positionRange.MatchString(w.SeriesPosition) {
+		if positionRange.MatchString(w.SeriesPosition) || IsOmnibus(w.Title, w.Subtitle) {
 			continue
 		}
 		main, _ := splitTitle(w.Title, w.Subtitle)

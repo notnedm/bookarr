@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/notnedm/bookarr/internal/audio"
 	"github.com/notnedm/bookarr/internal/auth"
@@ -168,12 +170,40 @@ func (s *Server) handleListen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// listenTimeline lays the files end to end. A file without chapter marks is
-// one chapter. A file that cannot be read keeps its place with no duration.
+// spillover is the length, in seconds, under which a chapter repeating its
+// neighbour's title is a fragment of it.
+const spillover = 5.0
+
+// listenTimeline lays the files end to end. Chapters shorter than
+// audio.MinChapter are dropped. A file left without a chapter is one, named
+// after it and numbered if other such files share the name. Consecutive
+// chapters of the same title are merged, also across files, when one is shorter
+// than spillover; two named after their files never are. A file that cannot be
+// read keeps its place with no duration.
 func (s *Server) listenTimeline(files []store.MediaFile, title string) ([]listenTrack, []listenChapter, float64) {
 	tracks := make([]listenTrack, len(files))
 	chapters := make([]listenChapter, 0, len(files))
 	offset := 0.0
+	var (
+		named     []int // chapters named after their file
+		lastKey   string
+		lastLen   float64
+		lastNamed bool
+	)
+	// add appends a chapter or merges it into the one before. length is +Inf
+	// when unknown.
+	add := func(t string, start, length float64, fromName bool) {
+		key := chapterKey(t)
+		if key != "" && key == lastKey && !(fromName && lastNamed) && min(length, lastLen) < spillover {
+			lastLen += length
+			return
+		}
+		if fromName {
+			named = append(named, len(chapters))
+		}
+		chapters = append(chapters, listenChapter{Title: t, Start: start})
+		lastKey, lastLen, lastNamed = key, length, fromName
+	}
 	for i, f := range files {
 		name := filepath.Base(f.Path)
 		ext := filepath.Ext(name)
@@ -185,23 +215,67 @@ func (s *Server) listenTimeline(files []store.MediaFile, title string) ([]listen
 			Index: i, FileID: f.ID, Name: name, MIME: audioTypes[strings.ToLower(ext)],
 			Size: f.Size, Duration: info.Duration, Offset: offset,
 		}
-		if len(info.Chapters) == 0 {
-			t := strings.TrimSuffix(name, ext)
-			if len(files) == 1 {
-				t = title
+		known := func(length float64) float64 {
+			if info.Duration > 0 {
+				return length
 			}
-			chapters = append(chapters, listenChapter{Title: t, Start: offset, End: offset + info.Duration})
+			return math.Inf(1)
 		}
+		marked := false
 		for _, c := range info.Chapters {
+			// With no duration the length of a chapter may be unknown.
+			if info.Duration > 0 && c.End-c.Start < audio.MinChapter {
+				continue
+			}
 			t := c.Title
 			if t == "" {
 				t = "Chapter " + strconv.Itoa(len(chapters)+1)
 			}
-			chapters = append(chapters, listenChapter{Title: t, Start: offset + c.Start, End: offset + c.End})
+			add(t, offset+c.Start, known(c.End-c.Start), false)
+			marked = true
+		}
+		if !marked {
+			t := title
+			if len(files) > 1 {
+				t = strings.TrimSuffix(name, ext)
+				if rest := strings.TrimSpace(trackNumber.ReplaceAllString(t, "")); rest != "" {
+					t = rest
+				}
+			}
+			add(t, offset, known(info.Duration), true)
 		}
 		offset += info.Duration
 	}
+	total := make(map[string]int, len(named))
+	for _, i := range named {
+		total[chapters[i].Title]++
+	}
+	number := make(map[string]int, len(total))
+	for _, i := range named {
+		if t := chapters[i].Title; total[t] > 1 {
+			number[t]++
+			chapters[i].Title = t + " " + strconv.Itoa(number[t])
+		}
+	}
+	for i := range chapters {
+		if i+1 < len(chapters) {
+			chapters[i].End = chapters[i+1].Start
+		} else {
+			chapters[i].End = max(offset, chapters[i].Start)
+		}
+	}
 	return tracks, chapters, offset
+}
+
+// trackNumber matches the leading track (or disc-track) number of a file name
+// with the punctuation after it.
+var trackNumber = regexp.MustCompile(`^\s*[\[(]?\d+(?:[-.]\d+)*[\s\-._)\]:–—]+`)
+
+// chapterKey is a chapter title reduced to its lowercase words, for comparison.
+func chapterKey(title string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
+	}), " ")
 }
 
 // handleListenTrack streams one file inline with Range support. Playing is not

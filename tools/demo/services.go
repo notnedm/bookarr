@@ -114,10 +114,10 @@ func prowlarr(mux *http.ServeMux, base string) {
 			if rel.usenet {
 				link = base + "/nzb/" + strconv.Itoa(i)
 			}
-			fmt.Fprintf(w, `<item><title>%s</title><guid>demo-release-%d</guid><pubDate>%s</pubDate><size>%d</size>`+
+			fmt.Fprintf(w, `<item><title>%s</title><guid>demo-release-%d</guid><comments>https://indexer.example.com/details/%d</comments><pubDate>%s</pubDate><size>%d</size>`+
 				`<enclosure url="%s" length="%d" type="application/x-bittorrent"/><torznab:attr name="category" value="%s"/>`+
 				`<torznab:attr name="seeders" value="%d"/></item>`,
-				xmlText(rel.title), i, time.Now().Add(-72*time.Hour).Format(time.RFC1123Z), rel.size, xmlText(link), rel.size, cat, rel.seeders)
+				xmlText(rel.title), i, i, time.Now().Add(-72*time.Hour).Format(time.RFC1123Z), rel.size, xmlText(link), rel.size, cat, rel.seeders)
 		}
 		io.WriteString(w, `</channel></rss>`)
 	})

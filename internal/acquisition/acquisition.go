@@ -472,9 +472,13 @@ func (s *Service) grab(ctx context.Context, mediaIDs []int64, pack bool, r model
 		}
 		req = downloadclient.AddRequest{NZB: nzb, Name: r.Title}
 	}
+	data := map[string]any{"indexer": r.Indexer, "indexerId": r.IndexerID, "size": r.Size, "client": row.Name}
+	if guid := publicGUID(r); guid != "" {
+		data["guid"] = guid
+	}
 	return s.send(ctx, row, req, media, pack, store.Download{
-		ReleaseTitle: r.Title, Indexer: r.Indexer, GUID: r.GUID, Protocol: r.Protocol, Size: r.Size,
-	}, map[string]any{"indexer": r.Indexer, "size": r.Size, "client": row.Name})
+		ReleaseTitle: r.Title, Indexer: r.Indexer, GUID: r.GUID, Protocol: r.Protocol, Size: r.Size, InfoURL: infoURL(r),
+	}, data)
 }
 
 func (s *Service) loadMedia(ctx context.Context, ids []int64) ([]*store.BookMedia, error) {
@@ -535,6 +539,10 @@ func (s *Service) send(ctx context.Context, row store.DownloadClient, req downlo
 		}
 	}
 	s.publish(ctx, download, mediaIDs)
+	data["downloadId"], data["protocol"] = download.ID, download.Protocol
+	if download.InfoURL != "" {
+		data["infoUrl"] = download.InfoURL
+	}
 	for _, m := range media {
 		if err := s.st.SetMediaStatus(ctx, m.ID, store.MediaDownloading); err != nil {
 			return 0, err

@@ -30,6 +30,8 @@ type General struct {
 	DefaultPermissions model.Permission `json:"defaultPermissions"`
 	NewPlexUserAccess  bool             `json:"newPlexUserAccess"`
 	HideAvailable      bool             `json:"hideAvailable"`
+	// HideSensitive keeps sensitive books off the Discover home page (§20.5).
+	HideSensitive bool `json:"hideSensitive"`
 }
 
 // Plex is the "plex" settings section.
@@ -191,6 +193,7 @@ func (s *Store) General(ctx context.Context) (General, error) {
 		Languages:          []string{"en"},
 		DefaultPermissions: model.DefaultUserPermissions,
 		NewPlexUserAccess:  true,
+		HideSensitive:      true,
 	})
 }
 

@@ -30,21 +30,40 @@ AZW3 conversion; without it that book gets a PDF instead.
 2. Wait about 3 s per page so covers load, and move the mouse off the cards.
 3. Save each page as PNG, then convert: `cwebp -q 82 page.png -o site/assets/screenshots/<file>`.
 
+**No screenshot shows Unbound** (banner, Watchlist card or page). Finished books
+are seeded in the year before last, but the demo's requests and downloads are
+current. So from 1 December to 15 January, answer `/api/v1/me/unbound` with no
+years before the app loads (Puppeteer):
+
+```js
+await page.evaluateOnNewDocument(() => {
+  const fetch0 = window.fetch.bind(window)
+  window.fetch = (input, init) =>
+    /\/api\/v1\/me\/unbound(\?|$)/.test(typeof input === 'string' ? input : input.url)
+      ? Promise.resolve(new Response('{"years":[]}', { headers: { 'Content-Type': 'application/json' } }))
+      : fetch0(input, init)
+})
+```
+
+With ffmpeg installed, the Oz audiobook gets its 24 real chapter titles over
+3 h 58 min of silence (for `listen.webp`); without it the player shows one chapter.
+
 Paths below are relative to the printed URL.
 
 | File | Page | What must be visible |
 |---|---|---|
-| `discover.webp` | `/` | Unbound banner, Recently Added and Recent Requests rows with covers, format pills and status dots; badges in the sidebar |
+| `discover.webp` | `/` | Recently Added and Recent Requests rows with covers, format pills and status dots; badges in the sidebar |
 | `book.webp` | `/book/ol:OL9000001W` | *The Wonderful Wizard of Oz*: ebook and audiobook panels both Available, narrator and duration, "Best for Kindle" chip on the file list |
 | `series.webp` | `/series/audible%3Aseries%3AB0DEMOOZ00` | Oz series: availability counts, books 1–5 with covers, "Request series" |
 | `requests.webp` | `/requests` | "Needs action": pending requests with Approve/Decline |
 | `watchlist.webp` | `/watchlist` | "Want to read" tab with covers, tab counts, Import button |
-| `unbound.webp` | `/unbound/<current year>` | books finished, pages, hours listened |
+| `listen.webp` | `/listen/<Oz audiobook media id>` (**Listen** on the *Wizard of Oz* book page) | the player with cover, controls and chapter list |
+| `upload.webp` | `/book/ol:OL9000001W` → **Upload files** on a media card | the upload modal with two files queued, not yet sent |
 | `activity.webp` | `/activity/queue` | a torrent and a usenet download in progress, the Sherlock Holmes pack "Import blocked", the failed Time Machine |
 | `import-review.webp` | `/activity/queue` → "Review import" | two files matched to their books, one "Choose a book…" |
 | `settings-notifications.webp` | `/settings/notifications` | the Email card with its events (example.com values) |
 | `about.webp` | `/settings/about` | version 0.3.0 and the system table |
-| `preview.webp` | `/book/ol:OL9000001W` → eye button on the EPUB | the preview modal on chapter "The Cyclone" |
+| `preview.webp` | `/book/ol:OL9000001W` → eye button on the EPUB | the preview modal on chapter "The Cyclone" with the **Aa** settings popover open |
 
 The seeded notification agents point at `example.com` hosts. Do not press their
 Test buttons while taking screenshots.

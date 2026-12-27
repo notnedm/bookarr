@@ -50,6 +50,8 @@ export interface Work {
   googleId?: string
   hardcoverId?: string
   audiobook?: AudiobookInfo
+  /** Kept off the Discover home page by default (§20.5). */
+  sensitive?: boolean
 }
 
 /** The provider records a work was viewed as, so the server resolves the same one. */
@@ -227,6 +229,8 @@ export interface BookDTO extends Work {
   shelf?: ShelfEntry
   media: Record<MediaType, MediaInfoDTO>
   addedAt?: string
+  /** Book pages only: who hid it from browsing (§20.5). */
+  hidden?: 'me' | 'everyone'
 }
 
 export type AuthMethod = 'plex' | 'local' | 'oidc'
@@ -295,6 +299,8 @@ export interface DownloadDTO {
   coverUrl?: string
   title: string
   indexer: string
+  /** The release's page on its indexer (§20.4). */
+  infoUrl?: string
   downloadClient: string
   protocol: Protocol
   size: number
@@ -358,6 +364,8 @@ export interface GeneralSettings extends EnvManaged {
   defaultPermissions: number
   newPlexUserAccess: boolean
   hideAvailable: boolean
+  /** Keeps sensitive books off the Discover home page (§20.5). */
+  hideSensitive: boolean
   /** Read only: masked, for admins; the key itself is at settings/general/api-key. */
   apiKey?: string
   /** Read only: the API key is fixed by BOOKARR__AUTH__APIKEY. */
@@ -548,6 +556,8 @@ export interface BlocklistItem {
   indexer: string
   reason: string
   createdAt: string
+  /** The release's page on its indexer, when known. */
+  infoUrl?: string
 }
 
 export type ShelfStatus = 'want' | 'reading' | 'finished'
@@ -608,4 +618,26 @@ export interface ServerUnboundDTO {
   mostDownloaded: UnboundCount[] | null
   topGenres: UnboundCount[] | null
   monthly: number[]
+}
+
+export type HiddenScope = 'hidden' | 'sensitive' | 'allowed'
+
+/** A book kept off Discover, or an admin's sensitivity mark (§20.5). */
+export interface HiddenBook {
+  id: number
+  scope: HiddenScope
+  foreignId: string
+  title: string
+  authors: AuthorRef[]
+  coverUrl: string
+  createdAt: string
+}
+
+/** What an upload goes into: a library book, or a book to add (§20.3). */
+export type UploadTarget = { bookId: number } | { foreignId: string; providerIds: ProviderIDs }
+
+/** Answer of DELETE library/import/unmapped. */
+export interface DeletedFolderDTO {
+  deletedFiles: number
+  deletedBytes: number
 }

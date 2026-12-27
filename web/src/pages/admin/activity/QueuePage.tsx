@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api } from '../../../api/client'
 import { useQueue } from '../../../api/hooks'
 import type { BookDTO, DownloadDTO, SeriesDTO } from '../../../api/types'
+import { SourceLink } from '../../../components/admin/HistorySource'
 import { Loadable } from '../../../components/admin/Loadable'
 import { useAction } from '../../../components/admin/useAction'
 import { CoverImage } from '../../../components/book/CoverImage'
@@ -91,7 +92,9 @@ export function QueuePage() {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm break-all text-gray-400">{download.title}</p>
+                    <p className="text-sm break-all text-gray-400">
+                      <SourceLink title={download.title} url={download.infoUrl} />
+                    </p>
                     {download.books && (
                       <div className="flex flex-wrap gap-1">
                         <PackBooks books={download.books} />
