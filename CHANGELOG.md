@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/notnedm/bookarr/compare/v0.5.0...v0.6.0) (2026-12-27)
+
+
+### Features
+
+* Goodreads fallback provider and cleaner genres ([#11](https://github.com/notnedm/bookarr/issues/11)) ([75984c2](https://github.com/notnedm/bookarr/commit/75984c28e30441cdba9e717c901da71e859ef500))
+
 ## [0.5.0](https://github.com/notnedm/bookarr/compare/v0.4.0...v0.5.0) (2026-12-27)
 
 
