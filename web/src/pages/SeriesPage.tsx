@@ -150,7 +150,7 @@ export function SeriesPage() {
       {series.id !== undefined && can(Permission.ManageLibrary) && (
         <section className="mt-8">
           <h2 className="mb-3 text-xl font-bold text-white">Manage</h2>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {MEDIA_TYPES.map((type) => (
               <SeriesMedia key={type} seriesId={series.id!} type={type} />
             ))}

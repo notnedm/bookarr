@@ -75,6 +75,9 @@ type Work struct {
 	GoogleID      string         `json:"googleId,omitempty"`
 	HardcoverID   string         `json:"hardcoverId,omitempty"`
 	Audiobook     *AudiobookInfo `json:"audiobook,omitempty"`
+	// Sensitive marks content kept off the Discover home page by default
+	// (hate symbols on covers and similar); see ARCHITECTURE §20.5.
+	Sensitive bool `json:"sensitive,omitempty"`
 }
 
 // WorkRef points at another work (series member, collection part).
@@ -220,6 +223,9 @@ type BookDTO struct {
 	AddedAt *time.Time                  `json:"addedAt,omitempty"`
 	// Excluded marks a book left out of its series; set in series responses only.
 	Excluded bool `json:"excluded,omitempty"`
+	// Hidden is "me" when the signed-in user hid the book, "everyone" when an
+	// admin did; set on book pages (GET /book/{foreignId}) only (§20.5).
+	Hidden string `json:"hidden,omitempty"`
 }
 
 // PreviewDTO answers POST /files/{id}/preview.
@@ -342,6 +348,7 @@ type DownloadDTO struct {
 	CoverURL       string         `json:"coverUrl,omitempty"`
 	Title          string         `json:"title"` // release title
 	Indexer        string         `json:"indexer"`
+	InfoURL        string         `json:"infoUrl,omitempty"` // the release's page on its indexer (§20.4)
 	DownloadClient string         `json:"downloadClient"`
 	Protocol       string         `json:"protocol"`
 	Size           int64          `json:"size"`

@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bookarr: request, manage and download ebooks and audiobooks</title>
-  <meta name="description" content="Self-hosted library manager for ebooks and audiobooks: requests, automatic torrent and usenet downloads, series and Kindle support.">
+  <meta name="description" content="Self-hosted library manager for ebooks and audiobooks: requests, automatic torrent and usenet downloads, series, an audiobook player and Kindle support.">
   <meta name="theme-color" content="#101828">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Bookarr">
-  <meta property="og:description" content="Self-hosted library manager for ebooks and audiobooks: requests, automatic torrent and usenet downloads, series and Kindle support.">
+  <meta property="og:description" content="Self-hosted library manager for ebooks and audiobooks: requests, automatic torrent and usenet downloads, series, an audiobook player and Kindle support.">
   <meta property="og:url" content="https://notnedm.github.io/bookarr/">
   <meta property="og:image" content="https://notnedm.github.io/bookarr/assets/screenshots/discover.webp">
-  <meta property="og:image:width" content="2560">
-  <meta property="og:image:height" content="1600">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1200">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -29,6 +29,9 @@
 <symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z"/></symbol>
 <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"/></symbol>
+<symbol id="i-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 18v-6a8.25 8.25 0 0 1 16.5 0v6M3.75 14.25h3v6h-1.5a1.5 1.5 0 0 1-1.5-1.5v-4.5Zm16.5 0h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5v-4.5Z"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"/></symbol>
 </svg>
   <a class="skip" href="#main">Skip to content</a>
 
@@ -43,7 +46,7 @@
   <main id="main">
     <section class="hero wrap" aria-labelledby="title">
       <h1 id="title">Bookarr</h1>
-      <p class="pitch">Your users request ebooks and audiobooks; Bookarr finds, downloads and files them. Like Sonarr and Seerr, for books.</p>
+      <p class="pitch">Your users request ebooks and audiobooks; Bookarr finds, downloads and files them, ready to read or listen to. Like Sonarr and Seerr, for books.</p>
       <div class="actions">
         <a class="button primary" href="#install">Install</a>
         <a class="button" href="docs/index.html">Docs</a>
@@ -56,7 +59,13 @@
       <ul class="tiles">
 <li><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg><h3>Requests</h3><p>Users ask for an ebook, an audiobook or both. You approve, or it is automatic.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><h3>Automatic search</h3><p>Prowlarr indexers, quality profiles and language filters pick the release.</p></li>
-<li><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><h3>Series and packs</h3><p>Request a whole series. Trilogy downloads are split into separate books.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-headphones"/></svg><h3>Listen anywhere</h3><p>Audiobook player with chapters and sleep timer. Install the app and save books for offline.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><h3>Read in the browser</h3><p>Preview EPUB and PDF with your own text size, font, theme and width.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><h3>Series and packs</h3><p>Request a whole series. Trilogy downloads are split up, duplicate series merged.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><h3>Discover</h3><p>Rows for comics, graphic novels and long series to start.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><h3>Uploads and clean-up</h3><p>Admins upload their own files and delete unwanted folders found by Library Import.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><h3>History you can act on</h3><p>Open a release's source page and blocklist a bad one from history.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-eye-off"/></svg><h3>You pick what shows</h3><p>Hide books from Discover. Sensitive content is hidden there by default.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-tablet"/></svg><h3>Kindle</h3><p>Marks the file to copy over USB and converts EPUB with calibre.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><h3>Notifications</h3><p>In-app, email, webhook and ntfy.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><h3>Sign-in your way</h3><p>Local accounts, Plex or any OpenID Connect provider, with per-user permissions.</p></li>
@@ -70,7 +79,7 @@
 <li><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><strong>Bookarr</strong><span>chooses and tracks</span></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><strong>Download client</strong><span>Transmission, qBittorrent, SABnzbd, NZBGet</span></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><strong>Library</strong><span>renamed, hardlinked files</span></li>
-<li><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><strong>Readers</strong><span>download their books</span></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><strong>Readers</strong><span>read, listen or download</span></li>
       </ol>
     </section>
 
@@ -78,8 +87,16 @@
       <h2 id="shots-title">Screenshots</h2>
       <div class="gallery">
 <figure>
+<a href="assets/screenshots/discover.webp"><img class="shot" src="assets/screenshots/discover.webp" width="1280" height="800" loading="lazy" alt="Discover page with rows of book covers and status dots"></a>
+<figcaption>Find something to read.</figcaption>
+</figure>
+<figure>
 <a href="assets/screenshots/book.webp"><img class="shot" src="assets/screenshots/book.webp" width="1280" height="800" loading="lazy" alt="Book page with separate Ebook and Audiobook panels"></a>
 <figcaption>One book, ebook and audiobook side by side.</figcaption>
+</figure>
+<figure>
+<a href="assets/screenshots/listen.webp"><img class="shot" src="assets/screenshots/listen.webp" width="1280" height="800" loading="lazy" alt="Audiobook player with cover, playback controls and chapter list"></a>
+<figcaption>Listen in the browser or the installed app.</figcaption>
 </figure>
 <figure>
 <a href="assets/screenshots/series.webp"><img class="shot" src="assets/screenshots/series.webp" width="1280" height="800" loading="lazy" alt="Series page listing books in order"></a>
@@ -94,12 +111,44 @@
 <figcaption>Follow downloads and fix imports.</figcaption>
 </figure>
 <figure>
-<a href="assets/screenshots/preview.webp"><img class="shot" src="assets/screenshots/preview.webp" width="1280" height="800" loading="lazy" alt="Ebook preview with chapter navigation"></a>
-<figcaption>Preview an ebook before downloading.</figcaption>
+<a href="assets/screenshots/import-review.webp"><img class="shot" src="assets/screenshots/import-review.webp" width="1280" height="800" loading="lazy" alt="Import review assigning files of a pack to books"></a>
+<figcaption>Sort out a multi-book download.</figcaption>
 </figure>
 <figure>
-<a href="assets/screenshots/unbound.webp"><img class="shot" src="assets/screenshots/unbound.webp" width="1280" height="800" loading="lazy" alt="Unbound summary of a year of reading"></a>
-<figcaption>Unbound: your year in books.</figcaption>
+<a href="assets/screenshots/preview.webp"><img class="shot" src="assets/screenshots/preview.webp" width="1280" height="800" loading="lazy" alt="Ebook reader showing a chapter with the text settings menu open"></a>
+<figcaption>Read with your own settings.</figcaption>
+</figure>
+<figure>
+<a href="assets/screenshots/upload.webp"><img class="shot" src="assets/screenshots/upload.webp" width="1280" height="800" loading="lazy" alt="Upload files dialog with two files queued"></a>
+<figcaption>Upload files you already own.</figcaption>
+</figure>
+<figure>
+<a href="assets/screenshots/watchlist.webp"><img class="shot" src="assets/screenshots/watchlist.webp" width="1280" height="800" loading="lazy" alt="Watchlist with Want to read, Reading and Finished tabs"></a>
+<figcaption>Keep a reading list.</figcaption>
+</figure>
+<figure>
+<a href="assets/screenshots/settings-notifications.webp"><img class="shot" src="assets/screenshots/settings-notifications.webp" width="1280" height="800" loading="lazy" alt="Notification settings with the Email card and its events"></a>
+<figcaption>Get told by email, webhook or ntfy.</figcaption>
+</figure>
+<figure>
+<a href="assets/screenshots/about.webp"><img class="shot" src="assets/screenshots/about.webp" width="1280" height="800" loading="lazy" alt="About tab with version and system details"></a>
+<figcaption>Check the version and updates.</figcaption>
+</figure>
+      </div>
+      <h3 class="phones-title">On your phone</h3>
+      <p>Bookarr installs as an app, and audiobooks you save for offline play without a connection.</p>
+      <div class="phones">
+<figure>
+<a href="assets/screenshots/listen-mobile.webp"><img class="phone" src="assets/screenshots/listen-mobile.webp" width="1170" height="2532" loading="lazy" alt="Audiobook player on a phone with cover, chapter progress, speed, sleep timer and Save for offline"></a>
+<figcaption>Listen with chapters.</figcaption>
+</figure>
+<figure>
+<a href="assets/screenshots/reader-mobile.webp"><img class="phone" src="assets/screenshots/reader-mobile.webp" width="1170" height="2532" loading="lazy" alt="Ebook reader on a phone in dark mode, showing the first chapter of The Wonderful Wizard of Oz"></a>
+<figcaption>Read an ebook.</figcaption>
+</figure>
+<figure>
+<a href="assets/screenshots/discover-mobile.webp"><img class="phone" src="assets/screenshots/discover-mobile.webp" width="1170" height="2532" loading="lazy" alt="Discover on a phone with rows of book covers and the bottom tab bar"></a>
+<figcaption>Find the next book.</figcaption>
 </figure>
       </div>
     </section>
@@ -166,12 +215,30 @@
 <p>Yes, over USB. The file to copy is marked "Best for Kindle", and <code>-calibre</code> images convert EPUB. <a href="docs/requests-and-library.html#kindle">Kindle steps</a>.</p>
 </details>
 <details>
-<summary>Can people read inside Bookarr?</summary>
-<p>They can preview EPUB and PDF files. There is no audiobook player; users download files and open them in their own app.</p>
+<summary>Can people read and listen inside Bookarr?</summary>
+<p>Yes. EPUB and PDF open in the reader, and audiobooks play in the built-in player. Downloading the files also works.</p>
+</details>
+<details>
+<summary>Can I listen offline?</summary>
+<p>Yes. Install Bookarr as an app and select <strong>Save for offline</strong> in the player. It needs HTTPS. <a href="docs/reading.html#offline">Offline steps</a>.</p>
+</details>
+<details>
+<summary>Can I add files I already own?</summary>
+<p>Yes. Upload them in the browser, or import existing folders. <a href="docs/requests-and-library.html#uploads">Upload steps</a>.</p>
+</details>
+<details>
+<summary>Can I hide books?</summary>
+<p>Yes. Anyone can hide a book from their own Discover page; admins can hide it for everyone. <a href="docs/reading.html#hidden">How hiding works</a>.</p>
 </details>
 <details>
 <summary>Where is my data?</summary>
-<p>Settings and the database are in <code>/config</code>. Books stay in your root folders. <a href="docs/upgrading.html#backup">Back up <code>/config</code></a>.</p>
+<p>Everything is hosted on your own drives: the database and settings in <code>/config</code>, books in your library folders. Nothing is sent to a Bookarr service. <a href="docs/upgrading.html#backup">Back up <code>/config</code></a>.</p>
+<p>What does leave your server:</p>
+<ul>
+<li>Metadata and cover lookups to Open Library, Google Books, Audible and, if enabled, Hardcover.</li>
+<li>The update check against GitHub; <code>BOOKARR__APP__UPDATECHECK=false</code> turns it off.</li>
+<li>Traffic to services you connect: indexers, download clients, sign-in providers and notifications.</li>
+</ul>
 </details>
       <p class="next"><a href="#install">Next: install Bookarr</a></p>
     </section>

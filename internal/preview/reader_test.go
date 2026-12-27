@@ -22,6 +22,20 @@ func TestReaderSettingsInjection(t *testing.T) {
 	}
 }
 
+func TestReaderSettingsThemeFollowsSystemByDefault(t *testing.T) {
+	const doc = `<html><head></head></html>`
+	if got := apply("", doc); !strings.Contains(got, "@media (prefers-color-scheme:dark){html,body{background:#111827") {
+		t.Errorf("default theme does not follow the system: %s", got)
+	}
+	light := apply("tlight", doc)
+	if strings.Contains(light, "prefers-color-scheme") || !strings.Contains(light, "background:#fff") {
+		t.Errorf("light theme: %s", light)
+	}
+	if got := ParseReaderSettings("tlight").encode(); got != "tlight" {
+		t.Errorf("light no longer the default, so it must be encoded: %q", got)
+	}
+}
+
 func TestReaderSettingsInvalidTokens(t *testing.T) {
 	const doc = `<html><head></head></html>`
 	got := apply(`s999.s111.l20.fcomic.t</style><script>.wx.mxl.q..s`, doc)

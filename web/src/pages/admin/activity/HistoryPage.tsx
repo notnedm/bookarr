@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import type { HistoryDTO, Page } from '../../../api/types'
 import { EventBadge, HISTORY_EVENTS } from '../../../components/admin/EventBadge'
+import { HistorySource } from '../../../components/admin/HistorySource'
 import { Loadable } from '../../../components/admin/Loadable'
 import { Pager } from '../../../components/admin/Pager'
 import { MediaPill } from '../../../components/ui/Badge'
@@ -73,7 +74,9 @@ export function HistoryPage() {
                         {item.mediaType && <MediaPill type={item.mediaType} />}
                       </Td>
                       <Td className="max-w-md min-w-48 break-all">
-                        <span title={item.data && Object.entries(item.data).map(([k, v]) => `${k}: ${String(v)}`).join('\n')}>{item.sourceTitle || '—'}</span>
+                        <div title={item.data && Object.entries(item.data).map(([k, v]) => `${k}: ${String(v)}`).join('\n')}>
+                          <HistorySource item={item} />
+                        </div>
                       </Td>
                       <Td>{item.user?.username ?? '—'}</Td>
                       <Td className="whitespace-nowrap">

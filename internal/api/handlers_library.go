@@ -9,6 +9,7 @@ import (
 
 	"github.com/notnedm/bookarr/internal/acquisition"
 	"github.com/notnedm/bookarr/internal/auth"
+	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/metadata"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/store"
@@ -37,6 +38,7 @@ func (s *Server) registerLibraryRoutes(mux *http.ServeMux) {
 		auth.Require(model.PermDownload, s.handleEnqueueConversion))
 	mux.HandleFunc("GET /api/v1/library/{id}/history", manage(s.handleLibraryHistory))
 	mux.HandleFunc("GET /api/v1/library/import/unmapped", manage(s.handleUnmapped))
+	mux.HandleFunc("DELETE /api/v1/library/import/unmapped", manage(s.handleDeleteUnmapped))
 	mux.HandleFunc("POST /api/v1/library/import", manage(s.handleLibraryImport))
 }
 
@@ -429,6 +431,25 @@ func (s *Server) handleUnmapped(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, folders)
+}
+
+func (s *Server) handleDeleteUnmapped(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	files, size, err := s.Library.DeleteUnmapped(r.Context(), req.Path)
+	switch {
+	case errors.Is(err, library.ErrNotDeletable):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"deletedFiles": files, "deletedBytes": size})
+	}
 }
 
 func (s *Server) handleLibraryImport(w http.ResponseWriter, r *http.Request) {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/notnedm/bookarr/internal/acquisition"
@@ -74,6 +75,7 @@ func (s *Server) downloadDTOs(ctx context.Context, downloads []store.Download) (
 		out[i] = model.DownloadDTO{
 			ID: d.ID, MediaID: d.MediaID, Title: d.ReleaseTitle, Indexer: d.Indexer, Protocol: d.Protocol, Size: d.Size,
 			Status: d.Status, Progress: d.Progress, ETASeconds: d.ETASeconds, Error: d.Error, AddedAt: d.AddedAt,
+			InfoURL: d.InfoURL,
 		}
 		if j := slices.IndexFunc(clients, func(c store.DownloadClient) bool { return c.ID == d.DownloadClientID }); j >= 0 {
 			out[i].DownloadClient = clients[j].Name
@@ -185,8 +187,28 @@ func (s *Server) historyDTOs(ctx context.Context, events []store.HistoryEvent) (
 			ownerID = owner.ID
 		}
 	}
+	var grabbed []int64 // media of the grabbed events
+	for _, e := range events {
+		if e.Event == "grabbed" && !slices.Contains(grabbed, e.MediaID) {
+			grabbed = append(grabbed, e.MediaID)
+		}
+	}
+	blocked, err := s.Store.BlocklistForMedia(ctx, grabbed)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]model.HistoryDTO, len(events))
 	for i, e := range events {
+		// Matched like a search does: by GUID or by title.
+		if e.Event == "grabbed" && slices.ContainsFunc(blocked, func(b store.BlocklistEntry) bool {
+			guid, _ := e.Data["guid"].(string)
+			return b.MediaID == e.MediaID && ((guid != "" && b.GUID == guid) || strings.EqualFold(b.SourceTitle, e.SourceTitle))
+		}) {
+			if e.Data == nil {
+				e.Data = map[string]any{}
+			}
+			e.Data["blocklisted"] = true
+		}
 		out[i] = model.HistoryDTO{
 			ID: e.ID, BookID: e.BookID, MediaType: e.MediaType, Event: e.Event,
 			SourceTitle: e.SourceTitle, Data: e.Data, CreatedAt: e.CreatedAt,
@@ -228,6 +250,7 @@ type blocklistDTO struct {
 	Indexer     string          `json:"indexer"`
 	Reason      string          `json:"reason"`
 	CreatedAt   time.Time       `json:"createdAt"`
+	InfoURL     string          `json:"infoUrl,omitempty"`
 }
 
 func (s *Server) handleBlocklist(w http.ResponseWriter, r *http.Request) {
@@ -236,19 +259,29 @@ func (s *Server) handleBlocklist(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	out, err := s.blocklistDTOs(r.Context(), entries)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// blocklistDTOs joins blocklist entries with their book, in order.
+func (s *Server) blocklistDTOs(ctx context.Context, entries []store.BlocklistEntry) ([]blocklistDTO, error) {
 	mediaIDs := make([]int64, len(entries))
 	for i := range entries {
 		mediaIDs[i] = entries[i].MediaID
 	}
-	media, books, err := s.mediaBooks(r.Context(), mediaIDs)
+	media, books, err := s.mediaBooks(ctx, mediaIDs)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	out := make([]blocklistDTO, len(entries))
 	for i, e := range entries {
 		out[i] = blocklistDTO{
 			ID: e.ID, MediaID: e.MediaID, SourceTitle: e.SourceTitle, Indexer: e.Indexer, Reason: e.Reason, CreatedAt: e.CreatedAt,
+			InfoURL: e.InfoURL,
 		}
 		if m, ok := media[e.MediaID]; ok {
 			out[i].BookID, out[i].MediaType = m.BookID, m.MediaType
@@ -257,7 +290,7 @@ func (s *Server) handleBlocklist(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 func (s *Server) handleDeleteBlocklist(w http.ResponseWriter, r *http.Request) {

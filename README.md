@@ -4,23 +4,30 @@
 [![Release](https://img.shields.io/github/v/release/notnedm/bookarr)](https://github.com/notnedm/bookarr/releases)
 [![License](https://img.shields.io/github/license/notnedm/bookarr)](LICENSE)
 
-Your users request ebooks and audiobooks; Bookarr finds, downloads and files them. Like Sonarr and Seerr, for books.
+Your users request ebooks and audiobooks; Bookarr finds, downloads and files them, ready to read or listen to. Like Sonarr and Seerr, for books.
 
 **[Install](#quick-start)** · [Docs](https://notnedm.github.io/bookarr/docs/) · [Website](https://notnedm.github.io/bookarr/)
 
 ![Bookarr Discover page](site/assets/screenshots/discover.webp)
+
+Installs on your phone as an app and plays saved audiobooks offline:
+
+<img src="site/assets/screenshots/listen-mobile.webp" width="260" alt="Audiobook player on a phone with cover, chapter progress, speed, sleep timer and Save for offline">
 
 ## Features
 
 - Requests with approval, for ebooks and audiobooks separately
 - Prowlarr sync, quality profiles and language filters
 - Transmission, qBittorrent, SABnzbd and NZBGet, plus manual downloads
-- Series requests, multi-book packs and import review
+- Series requests, multi-book packs and import review; duplicate series are merged and box sets kept out of them
 - Kindle conversion and an in-browser ebook reader with text, font and theme settings
 - Audiobook player with chapters, sleep timer and offline listening (installable app)
-- Discover rows for comics and long-running series
+- Discover rows for comics, graphic novels and long-running series
+- Hide books from Discover; sensitive content is hidden there by default
+- Admin uploads of your own files, and deletion of unwanted folders in Library Import
+- Source links and one-step blocklisting from history
 - Notifications: in-app, email, webhook, ntfy
-- Watchlist, yearly Unbound, Goodreads and StoryGraph import
+- Watchlist with Goodreads and StoryGraph import, plus a year-in-books summary (Unbound) each December
 - Sign-in with local accounts, Plex or OpenID Connect
 
 ## Quick start

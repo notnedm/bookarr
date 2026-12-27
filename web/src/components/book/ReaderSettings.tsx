@@ -2,7 +2,9 @@ import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { useEffect, useState } from 'react'
 import { Button, buttonClasses } from '../ui/Button'
 
-const STORAGE_KEY = 'bookarr.reader.v1'
+const STORAGE_KEY = 'bookarr.reader.v2'
+/** v1 stored the old default theme "light" for everyone; its other choices carry over. */
+const LEGACY_KEY = 'bookarr.reader.v1'
 const MIN_SIZE = 75
 const MAX_SIZE = 200
 const SIZE_STEP = 5
@@ -10,7 +12,7 @@ const SIZE_STEP = 5
 const OPTIONS = {
   lineHeight: { label: 'Line spacing', values: [[1.2, '1.2'], [1.5, '1.5'], [1.8, '1.8']] },
   font: { label: 'Font', values: [['original', 'Original'], ['serif', 'Serif'], ['sans', 'Sans']] },
-  theme: { label: 'Theme', values: [['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark']] },
+  theme: { label: 'Theme', values: [['system', 'System'], ['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark']] },
   width: { label: 'Width', values: [['narrow', 'Narrow'], ['wide', 'Wide'], ['full', 'Full']] },
   margin: { label: 'Margins', values: [['s', 'S'], ['m', 'M'], ['l', 'L']] },
   pdfFit: { label: 'Fit', values: [['width', 'Width'], ['page', 'Page']] },
@@ -19,13 +21,15 @@ const OPTIONS = {
 type Choices = { -readonly [K in keyof typeof OPTIONS]: (typeof OPTIONS)[K]['values'][number][0] }
 export type ReaderPrefs = Choices & { size: number }
 
-const DEFAULTS: ReaderPrefs = { size: 100, lineHeight: 1.5, font: 'original', theme: 'light', width: 'wide', margin: 'm', pdfFit: 'width' }
+const DEFAULTS: ReaderPrefs = { size: 100, lineHeight: 1.5, font: 'original', theme: 'system', width: 'wide', margin: 'm', pdfFit: 'width' }
 
 /** Stored preferences; anything missing or unknown is the default. */
 function load(): ReaderPrefs {
   let stored: Record<string, unknown> = {}
   try {
-    stored = Object(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}'))
+    const current = localStorage.getItem(STORAGE_KEY)
+    stored = Object(JSON.parse(current ?? localStorage.getItem(LEGACY_KEY) ?? '{}'))
+    if (current === null) delete stored.theme
   } catch {
     // Unreadable storage or JSON: start from the defaults.
   }

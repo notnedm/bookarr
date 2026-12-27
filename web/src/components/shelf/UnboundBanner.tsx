@@ -2,13 +2,13 @@ import { SparklesIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useUnboundYears } from '../../api/shelfHooks'
-import { unboundYear } from './util'
+import { inUnboundSeason, unboundYear } from './util'
 
 /** Promotes the year's Unbound from 1 December to 15 January. */
 export function UnboundBanner() {
   const now = new Date()
   const year = unboundYear(now)
-  const inSeason = now.getMonth() === 11 || year < now.getFullYear()
+  const inSeason = inUnboundSeason(now)
   const key = `bookarr.unboundBanner.${year}`
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(key) !== null)
   const years = useUnboundYears(inSeason && !dismissed).data?.years

@@ -24,8 +24,7 @@ Run from the repository root:
 ```sh
 go test ./...
 go vet ./...
-cd web && npm run typecheck && npm run build
-npx tsc --noEmit -p .   # in web/
+cd web && npm run typecheck && npm run build   # `tsc --noEmit -p .` alone checks nothing (tsconfig.json has files: [])
 ```
 
 ## Code rules
@@ -40,6 +39,13 @@ npx tsc --noEmit -p .   # in web/
 
 Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`. release-please derives the version and `CHANGELOG.md` from them, so never edit `CHANGELOG.md` by hand.
 
+## Marketing
+
+- Every `feat:` updates the README feature list, the `site/index.html` feature tiles and the relevant `site/docs/` page in the same pull request.
+- A UI change regenerates the affected screenshots with the demo (`tools/demo/README.md`).
+- Mobile-first features (player, reader, installable app) get a phone screenshot as well.
+- Screenshots and the hero never show seasonal or time-limited features (Unbound) or real user data.
+
 ## Docs maintenance checklist
 
 Follow this for every change. Update in the same pull request.
@@ -52,8 +58,7 @@ Follow this for every change. Update in the same pull request.
 
 ### Features and UI
 
-- [ ] New user-visible feature: a docs page under `site/docs/`; if major, a feature tile in `site/index.html`.
-- [ ] New user-visible feature: a `feat:` commit message, which creates the CHANGELOG entry.
+- [ ] New user-visible feature: follow [Marketing](#marketing) and use a `feat:` commit message, which creates the CHANGELOG entry.
 - [ ] UI change: regenerate the affected screenshots with `make demo`, following `tools/demo/README.md`.
 
 ### Writing and privacy

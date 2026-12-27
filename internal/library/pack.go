@@ -29,7 +29,7 @@ var (
 // and imports each like a single download. It returns how many files were
 // imported, and ErrPackIncomplete when a book got none.
 func (s *Service) ImportPack(ctx context.Context, downloadID int64, localPath string, mediaIDs []int64) (int, error) {
-	imported, done, err := s.importPack(ctx, filepath.Clean(localPath), mediaIDs)
+	imported, done, err := s.importPack(WithDownload(ctx, downloadID), filepath.Clean(localPath), mediaIDs)
 	for _, id := range done {
 		s.AfterImport(context.WithoutCancel(ctx), id)
 	}

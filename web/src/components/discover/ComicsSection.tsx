@@ -4,7 +4,7 @@ import { Slider } from '../book/Slider'
 import { COMICS_TABS, comicsPath } from './comics'
 
 export function ComicsSection() {
-  const { data, error, isLoading } = useBooks('discover/comics?tab=graphic-novels&page=1')
+  const { data, error, isLoading } = useBooks('discover/comics?tab=graphic-novels&page=1&home=1')
   return (
     <div>
       <Slider title="Comics & graphic novels" href="/discover/comics" books={data?.results} isLoading={isLoading} error={error} />

@@ -11,6 +11,11 @@ import { encodeReaderPrefs, ReaderSettings, useReaderPrefs, type ReaderPrefs } f
 
 /** Modal chrome and page background per reader theme. */
 const THEMES: Record<ReaderPrefs['theme'], { panel: string; header: string; page: string }> = {
+  system: {
+    panel: 'bg-gray-900 dark:bg-black',
+    header: 'border-gray-700 bg-gray-800 dark:border-gray-800 dark:bg-gray-950',
+    page: 'bg-white dark:bg-gray-900',
+  },
   light: { panel: 'bg-gray-900', header: 'border-gray-700 bg-gray-800', page: 'bg-white' },
   sepia: { panel: 'bg-[#f4ecd8]', header: 'border-[#7a624d] bg-[#4a3828]', page: 'bg-[#f4ecd8]' },
   dark: { panel: 'bg-black', header: 'border-gray-800 bg-gray-950', page: 'bg-gray-900' },

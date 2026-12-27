@@ -3,6 +3,7 @@
 package audio
 
 import (
+	"cmp"
 	"container/list"
 	"io"
 	"os"
@@ -11,6 +12,10 @@ import (
 	"strings"
 	"sync"
 )
+
+// MinChapter is the shortest span, in seconds, that counts as a chapter.
+// Anything shorter is a marker spilling over a file boundary.
+const MinChapter = 1.0
 
 // Chapter is one chapter mark inside a file, in seconds from its start.
 type Chapter struct {
@@ -72,21 +77,34 @@ func probe(r io.ReaderAt, size int64, ext string) Info {
 	return info
 }
 
-// tidy orders chapters by start, drops those beyond the end and makes each one
-// end where the next begins.
+// tidy orders chapters by start, drops those beyond the end or shorter than
+// MinChapter (keeping the longest if all are) and makes each one end where the
+// next begins.
 func tidy(chapters []Chapter, duration float64) []Chapter {
-	slices.SortStableFunc(chapters, func(a, b Chapter) int {
-		switch {
-		case a.Start < b.Start:
-			return -1
-		case a.Start > b.Start:
-			return 1
-		}
-		return 0
-	})
+	slices.SortStableFunc(chapters, func(a, b Chapter) int { return cmp.Compare(a.Start, b.Start) })
 	if duration > 0 {
 		chapters = slices.DeleteFunc(chapters, func(c Chapter) bool { return c.Start >= duration })
 	}
+	if len(chapters) == 0 {
+		return chapters
+	}
+	setEnds(chapters, duration)
+	longest := slices.MaxFunc(chapters, func(a, b Chapter) int { return cmp.Compare(a.End-a.Start, b.End-b.Start) })
+	kept := chapters[:0]
+	for i, c := range chapters {
+		// Without a duration the length of the last chapter is unknown.
+		if c.End-c.Start >= MinChapter || duration <= 0 && i == len(chapters)-1 {
+			kept = append(kept, c)
+		}
+	}
+	if len(kept) == 0 {
+		kept = append(kept, longest)
+	}
+	setEnds(kept, duration)
+	return kept
+}
+
+func setEnds(chapters []Chapter, duration float64) {
 	for i := range chapters {
 		c := &chapters[i]
 		switch {
@@ -98,7 +116,6 @@ func tidy(chapters []Chapter, duration float64) []Chapter {
 			c.End = c.Start
 		}
 	}
-	return chapters
 }
 
 // readAt returns n bytes at off, or nil when they are not all there.

@@ -26,10 +26,11 @@ type Download struct {
 	UpdatedAt        time.Time
 	ImportedAt       *time.Time
 	Source           string // "manual" when added by hand, "" when grabbed from an indexer
+	InfoURL          string // the release's page on its indexer; never a download link
 }
 
 const downloadCols = `id, COALESCE(media_id,0), COALESCE(download_client_id,0), client_item_id, release_title, indexer, guid,
-	protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source`
+	protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source, info_url`
 
 // activeDownload matches downloads that are still being worked on.
 const activeDownload = `status NOT IN ('imported','failed')`
@@ -37,7 +38,7 @@ const activeDownload = `status NOT IN ('imported','failed')`
 func scanDownload(r scanner, d *Download) error {
 	return r.Scan(&d.ID, &d.MediaID, &d.DownloadClientID, &d.ClientItemID, &d.ReleaseTitle, &d.Indexer, &d.GUID,
 		&d.Protocol, &d.Size, &d.Status, &d.Progress, &d.ETASeconds, &d.Error,
-		timeCol{&d.AddedAt}, timeCol{&d.UpdatedAt}, nullTimeCol{&d.ImportedAt}, &d.Source)
+		timeCol{&d.AddedAt}, timeCol{&d.UpdatedAt}, nullTimeCol{&d.ImportedAt}, &d.Source, &d.InfoURL)
 }
 
 // CreateDownload inserts d and sets its ID and timestamps.
@@ -51,11 +52,11 @@ func (s *Store) CreateDownload(ctx context.Context, d *Download) error {
 	stamp(&d.AddedAt)
 	d.UpdatedAt = d.AddedAt
 	id, err := insert(ctx, s.DB, `INSERT INTO downloads(media_id, download_client_id, client_item_id, release_title, indexer,
-			guid, protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			guid, protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source, info_url)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		nullID(d.MediaID), nullID(d.DownloadClientID), d.ClientItemID, d.ReleaseTitle, d.Indexer, d.GUID, d.Protocol,
 		d.Size, d.Status, d.Progress, d.ETASeconds, d.Error, formatTime(d.AddedAt), formatTime(d.UpdatedAt),
-		formatTimePtr(d.ImportedAt), d.Source)
+		formatTimePtr(d.ImportedAt), d.Source, d.InfoURL)
 	d.ID = id
 	return err
 }

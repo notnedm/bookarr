@@ -99,7 +99,7 @@ func (s *Service) ImportAssignments(ctx context.Context, id int64, assignments [
 	if err != nil {
 		return err
 	}
-	complete, err := s.lib.ImportAssignments(ctx, l.path, l.covered, assignments, skip)
+	complete, err := s.lib.ImportAssignments(library.WithDownload(ctx, id), l.path, l.covered, assignments, skip)
 	if err != nil || !complete {
 		return err
 	}

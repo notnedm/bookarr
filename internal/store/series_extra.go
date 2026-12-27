@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/notnedm/bookarr/internal/metadata"
 	"github.com/notnedm/bookarr/internal/model"
 )
 
@@ -42,6 +44,8 @@ type SeriesMediaRow struct {
 	PositionNum *float64 // nil when Position is not numeric
 	Excluded    bool
 	Media       BookMedia
+
+	subtitle string // of the book, to tell omnibus records
 }
 
 const seriesCols = `s.id, s.foreign_id, s.name, s.sort_name, s.author_name, s.description, s.created_at, s.refreshed_at`
@@ -94,10 +98,7 @@ func findSeries(ctx context.Context, q querier, v *Series) (*Series, error) {
 	if !errors.Is(err, ErrNotFound) {
 		return found, err
 	}
-	key := func(name, author string) (string, string) {
-		return sortTitle(normalizeWords(name)), normalizeWords(rawSurname(author))
-	}
-	name, author := key(v.Name, v.AuthorName)
+	name, author := seriesKey(v.Name, v.AuthorName)
 	if name == "" || author == "" {
 		return nil, ErrNotFound
 	}
@@ -106,7 +107,7 @@ func findSeries(ctx context.Context, q querier, v *Series) (*Series, error) {
 		return nil, err
 	}
 	for i := range all {
-		if n, a := key(all[i].Name, all[i].AuthorName); n == name && a == author {
+		if n, a := seriesKey(all[i].Name, all[i].AuthorName); n == name && a == author {
 			return &all[i], nil
 		}
 	}
@@ -203,16 +204,21 @@ func (s *Store) GetSeriesByForeignID(ctx context.Context, foreignID string) (*Se
 	return queryOne(ctx, s.DB, scanSeries, `SELECT `+seriesCols+` FROM series s WHERE `+seriesByForeignID, foreignID)
 }
 
-// ListLibrarySeries returns one page of series with a library book, by name,
-// and the total count. availableOnly requires a book with an available media.
+// ListLibrarySeries returns one page of series with a library book, omnibus
+// records aside, by name, and the total count. availableOnly requires a book with an available media.
 func (s *Store) ListLibrarySeries(ctx context.Context, availableOnly bool, limit, offset int) ([]Series, int, error) {
-	where := `EXISTS (SELECT 1 FROM book_series bs JOIN book_media m ON m.book_id = bs.book_id WHERE bs.series_id = s.id`
+	omnibus, err := s.omnibusMembers(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	where := `EXISTS (SELECT 1 FROM book_series bs JOIN book_media m ON m.book_id = bs.book_id WHERE bs.series_id = s.id
+		AND bs.book_id NOT IN (SELECT value FROM json_each(?))`
 	if availableOnly {
 		where += ` AND m.status = 'available'`
 	}
 	where += `)`
 	var total int
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM series s WHERE `+where).Scan(&total); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM series s WHERE `+where, omnibus).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if limit <= 0 {
@@ -220,18 +226,19 @@ func (s *Store) ListLibrarySeries(ctx context.Context, availableOnly bool, limit
 	}
 	rows, err := queryAll(ctx, s.DB, scanSeries,
 		`SELECT `+seriesCols+` FROM series s WHERE `+where+` ORDER BY s.sort_name COLLATE NOCASE, s.id LIMIT ? OFFSET ?`,
-		limit, offset)
+		omnibus, limit, offset)
 	return rows, total, err
 }
 
-// SeriesBookIDs returns the books of each series in position order.
+// SeriesBookIDs returns the books of each series in position order, omnibus
+// records aside.
 // libraryOnly restricts to books with a media row.
 func (s *Store) SeriesBookIDs(ctx context.Context, seriesIDs []int64, libraryOnly bool) (map[int64][]int64, error) {
 	list, err := idList(seriesIDs)
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT bs.series_id, bs.book_id FROM book_series bs JOIN books b ON b.id = bs.book_id
+	query := `SELECT bs.series_id, bs.book_id, b.title, b.subtitle FROM book_series bs JOIN books b ON b.id = bs.book_id
 		WHERE bs.series_id IN (SELECT value FROM json_each(?))`
 	if libraryOnly {
 		query += ` AND EXISTS (SELECT 1 FROM book_media m WHERE m.book_id = b.id)`
@@ -244,10 +251,13 @@ func (s *Store) SeriesBookIDs(ctx context.Context, seriesIDs []int64, libraryOnl
 	out := make(map[int64][]int64, len(seriesIDs))
 	for rows.Next() {
 		var seriesID, bookID int64
-		if err := rows.Scan(&seriesID, &bookID); err != nil {
+		var title, subtitle string
+		if err := rows.Scan(&seriesID, &bookID, &title, &subtitle); err != nil {
 			return nil, err
 		}
-		out[seriesID] = append(out[seriesID], bookID)
+		if !metadata.IsOmnibus(title, subtitle) {
+			out[seriesID] = append(out[seriesID], bookID)
+		}
 	}
 	return out, rows.Err()
 }
@@ -274,14 +284,15 @@ func (s *Store) SeriesForBooks(ctx context.Context, bookIDs []int64) (map[int64]
 }
 
 // SeriesMedia returns the media of type mt of the series' books, in position
-// order.
+// order, omnibus records aside.
 func (s *Store) SeriesMedia(ctx context.Context, seriesID int64, mt model.MediaType) ([]SeriesMediaRow, error) {
-	return queryAll(ctx, s.DB, func(r scanner, v *SeriesMediaRow) error {
+	rows, err := queryAll(ctx, s.DB, func(r scanner, v *SeriesMediaRow) error {
 		m := &v.Media
 		return r.Scan(&v.BookID, &v.Title, &v.Position, &v.PositionNum, &v.Excluded, &m.ID, &m.BookID, &m.MediaType, &m.Monitored,
-			&m.Status, &m.QualityProfileID, &m.RootFolderID, &m.Path, timeCol{&m.AddedAt})
+			&m.Status, &m.QualityProfileID, &m.RootFolderID, &m.Path, timeCol{&m.AddedAt}, &v.subtitle)
 	}, `SELECT b.id, b.title, bs.position, bs.position_num, bs.excluded, m.id, m.book_id, m.media_type, m.monitored, m.status,
-			COALESCE(m.quality_profile_id,0), COALESCE(m.root_folder_id,0), m.path, m.added_at
+			COALESCE(m.quality_profile_id,0), COALESCE(m.root_folder_id,0), m.path, m.added_at, b.subtitle
 		FROM book_series bs JOIN books b ON b.id = bs.book_id JOIN book_media m ON m.book_id = b.id
 		WHERE bs.series_id = ? AND m.media_type = ? ORDER BY `+seriesOrder, seriesID, mt)
+	return slices.DeleteFunc(rows, func(v SeriesMediaRow) bool { return metadata.IsOmnibus(v.Title, v.subtitle) }), err
 }

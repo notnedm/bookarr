@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reading · Bookarr docs</title>
-  <meta name="description" content="Watchlist, Unbound and Goodreads or StoryGraph import.">
+  <meta name="description" content="Reader, audiobook player, offline listening, hidden books, watchlist and Goodreads or StoryGraph import.">
   <meta name="theme-color" content="#101828">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css">
@@ -39,7 +39,7 @@
 <h2>Ebook preview</h2>
 <ul>
 <li>Select the eye icon on an EPUB or PDF to read it in the browser.</li>
-<li>The <strong>Aa</strong> menu sets text size, line spacing, font, light/sepia/dark theme, page width and margins. PDFs fit to width or page.</li>
+<li>The <strong>Aa</strong> menu sets text size, line spacing, font, theme (System by default, following your device's light or dark mode; or Light, Sepia, Dark), page width and margins. PDFs fit to width or page.</li>
 <li>Settings are saved on this device and apply to every book.</li>
 <li>Use ← and → to change chapter.</li>
 </ul>
@@ -50,16 +50,38 @@
 <ol>
 <li>Open an available audiobook and select <strong>Listen</strong>.</li>
 <li>Use the chapter list, ±30 s buttons, speed (0.75–2×) and the sleep timer (minutes or end of chapter).</li>
-<li>Your position is saved to your account, so you can continue on another device.</li>
+<li>Come back through <strong>Continue listening</strong>; your position is saved to your account, on every device.</li>
 </ol>
-<p>Playback continues in a bar at the bottom while you browse, and the lock screen shows play/pause and skip controls.</p>
-<h3>Offline listening</h3>
+<p>Playback continues in a bar at the bottom while you browse, and the lock screen shows play/pause and skip controls. Listening needs the Download permission.</p>
+<figure>
+<a href="../assets/screenshots/listen.webp"><img class="shot" src="../assets/screenshots/listen.webp" width="1280" height="800" loading="lazy" alt="Audiobook player with cover, playback controls and chapter list"></a>
+<figcaption>Player</figcaption>
+</figure>
+<h3 id="offline">Offline listening</h3>
 <ol>
 <li>Install Bookarr: on iPhone, Share → <strong>Add to Home Screen</strong>; on Android or desktop Chrome, <strong>Install app</strong>.</li>
 <li>In the player, select <strong>Save for offline</strong>. The audiobook is stored inside the app, not in your files.</li>
 <li>Listen without a connection; positions sync when you are back online.</li>
 </ol>
 <p>Offline saving needs HTTPS (or localhost). Remove saved audiobooks from the player's Offline card. iOS can clear the storage of web apps that are not installed, so install the app before saving.</p>
+</section>
+
+<section id="hidden">
+<h2>Hidden books and sensitive content</h2>
+<p>To hide a book from your Discover page:</p>
+<ol>
+<li>Open the book.</li>
+<li>In its menu, select <strong>Hide from Discover</strong>.</li>
+</ol>
+<p>Undo it with <strong>Show on Discover</strong> in the same menu, or with <strong>Unhide</strong> under <strong>Hidden books</strong> on your profile page.</p>
+<p>Admins also have these actions in the book menu:</p>
+<ul>
+<li><strong>Hide for everyone</strong>: removes it from everyone's Discover.</li>
+<li><strong>Mark sensitive</strong>: treats it like detected sensitive content.</li>
+<li><strong>Not sensitive</strong>: shows a wrongly detected book again.</li>
+</ul>
+<p>Sensitive content is hidden from the Discover home rows by default. It covers hate-symbol topics such as Nazism, the Holocaust, the Ku Klux Klan and genocide. To show it, turn off <strong>Settings → General → Hide sensitive content on Discover</strong>, or set <a href="configuration.html#general"><code>BOOKARR__GENERAL__HIDESENSITIVE=false</code></a>.</p>
+<p>Search still finds every book. Section, genre, comics and author pages keep sensitive books, and your library and requests are never filtered.</p>
 </section>
 
 <section id="watchlist">
@@ -77,16 +99,11 @@
 
 <section id="unbound">
 <h2>Unbound</h2>
-<p>Open <strong>Unbound</strong> from the Watchlist page to see your year in books: totals, top authors and genres, a monthly chart and highlights.</p>
+<p>From 1 December to 15 January, open <strong>Unbound</strong> from the Watchlist page or the Discover banner to see your year in books: totals, top authors and genres, a monthly chart and highlights.</p>
 <ul>
-<li>Only years with a finished book, request or download appear.</li>
-<li>Discover shows a banner from 1 December to 15 January.</li>
+<li>It appears only for a year with a finished book, request or download.</li>
 <li>Users with Manage users also get <strong>Server Unbound</strong>: totals only, no names.</li>
 </ul>
-<figure>
-<a href="../assets/screenshots/unbound.webp"><img class="shot" src="../assets/screenshots/unbound.webp" width="1280" height="800" loading="lazy" alt="Unbound summary of a year of reading"></a>
-<figcaption>Unbound</figcaption>
-</figure>
 </section>
 
 <section id="import">

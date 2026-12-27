@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Requests and library · Bookarr docs</title>
-  <meta name="description" content="Requests, series, packs, manual downloads, Kindle conversion and preview.">
+  <meta name="description" content="Requests, uploads, series, packs, manual downloads, blocklisting, Kindle conversion and preview.">
   <meta name="theme-color" content="#101828">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css">
@@ -70,6 +70,29 @@
 <li>Open <strong>Activity → Library Import</strong>.</li>
 <li>Match each unmapped folder to a book and import it.</li>
 </ol>
+<p>To remove an unwanted folder, select <strong>Delete folder</strong> on its row, check the path, file count and size, then confirm. The files are deleted from disk. Folders holding files of a library book are refused.</p>
+</section>
+
+<section id="uploads">
+<h2>Upload files</h2>
+<p>Add files from your computer. Needs the Manage library permission.</p>
+<ol>
+<li>Open a library book and select <strong>Upload files</strong> on the ebook or audiobook card. For a book not yet in the library, open <strong>Activity → Library Import</strong>, select <strong>Upload</strong>, then pick the book and media type.</li>
+<li>Drop the files or pick them. Audiobooks also accept a whole folder.</li>
+<li>Check the list and start the upload.</li>
+<li>Bookarr renames and imports the files.</li>
+</ol>
+<ul>
+<li><strong>Ebook</strong>: EPUB, AZW3, AZW, MOBI, PDF, CBZ, CBR, FB2, KEPUB, TXT.</li>
+<li><strong>Audiobook</strong>: M4B, M4A, MP3, FLAC, OGG, Opus, AAC, WAV, plus JPG, PNG, CUE and NFO.</li>
+<li>One upload is limited to 20 GB. Change it with <a href="configuration.html#process"><code>BOOKARR__UPLOAD__MAXSIZEMB</code></a>.</li>
+<li>Uploading waits while a download, import or conversion of that media is running.</li>
+<li>Behind a reverse proxy, raise its request body limit too.</li>
+</ul>
+<figure>
+<a href="../assets/screenshots/upload.webp"><img class="shot" src="../assets/screenshots/upload.webp" width="1280" height="800" loading="lazy" alt="Upload files dialog with two files queued"></a>
+<figcaption>Upload files</figcaption>
+</figure>
 </section>
 
 <section id="series">
@@ -81,7 +104,7 @@
 <li>Managers: keep <strong>Remember exclusions for this series</strong> checked to save them.</li>
 </ol>
 <p>Excluded books are skipped by series requests and searches and do not count toward progress. Managers include them again from the series page.</p>
-<p>Omnibus and box-set editions are shown as their parts.</p>
+<p>The same series spelled two ways ("&amp;" and "and") is merged into one. Omnibus and box-set editions are never part of a series. Search leaves them out unless you ask, for example "box set" or "books 1-3"; one already in your library stays there.</p>
 <figure>
 <a href="../assets/screenshots/series.webp"><img class="shot" src="../assets/screenshots/series.webp" width="1280" height="800" loading="lazy" alt="Series page listing books in reading order"></a>
 <figcaption>Series page</figcaption>
@@ -114,6 +137,18 @@
 <p>The download is then tracked and imported like an automatic grab. Needs the Manage library permission.</p>
 </section>
 
+<section id="blocklist">
+<h2>Blocklist a bad release from history</h2>
+<p>Needs the Manage library permission.</p>
+<ol>
+<li>Open the history of a book, or the History page.</li>
+<li>On the <strong>Grabbed</strong> event, select <strong>Blocklist</strong>.</li>
+<li>Choose whether to delete the files imported from it and whether to search again.</li>
+<li>Confirm.</li>
+</ol>
+<p>Release titles link to the indexer's page when the indexer gives one without an API key. The queue and Blocklist pages show the same link.</p>
+</section>
+
 <section id="kindle">
 <h2>Kindle</h2>
 <p>Copy the file marked <strong>Best for Kindle</strong> to the Kindle's <code>documents</code> folder over USB. Preference order: AZW3, AZW, MOBI, KFX, PRC, PDF, TXT.</p>
@@ -131,7 +166,7 @@
 <p>Select the preview icon on an EPUB or PDF file to read it in the browser before downloading. AZW3 and MOBI rows preview the book's EPUB when there is one.</p>
 <p>Preview needs the Download permission, and its links expire after 1 hour.</p>
 <figure>
-<a href="../assets/screenshots/preview.webp"><img class="shot" src="../assets/screenshots/preview.webp" width="1280" height="800" loading="lazy" alt="Ebook preview with chapter navigation"></a>
+<a href="../assets/screenshots/preview.webp"><img class="shot" src="../assets/screenshots/preview.webp" width="1280" height="800" loading="lazy" alt="Ebook reader showing a chapter with the text settings menu open"></a>
 <figcaption>Preview</figcaption>
 </figure>
 </section>

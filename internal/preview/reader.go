@@ -24,7 +24,13 @@ var (
 		"serif":    `Georgia,"Iowan Old Style","Times New Roman",serif`,
 		"sans":     `system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif`,
 	}
-	themes  = map[string]struct{ bg, fg, link string }{"light": {"#fff", "#111827", "#1d4ed8"}, "sepia": {"#f4ecd8", "#433422", "#8a4b14"}, "dark": {"#111827", "#d1d5db", "#93c5fd"}}
+	// "system" follows the device: light, or dark under prefers-color-scheme.
+	themes = map[string]struct{ bg, fg, link string }{
+		"system": {"#fff", "#111827", "#1d4ed8"},
+		"light":  {"#fff", "#111827", "#1d4ed8"},
+		"sepia":  {"#f4ecd8", "#433422", "#8a4b14"},
+		"dark":   {"#111827", "#d1d5db", "#93c5fd"},
+	}
 	widths  = map[string]string{"n": "34em", "w": "46em", "f": "none"}
 	margins = map[string]string{"s": "0.5em", "m": "1.5em", "l": "3em"}
 )
@@ -35,7 +41,7 @@ type ReaderSettings struct {
 	lineHeight, font, theme, width, margin string // tokens without their prefix
 }
 
-var defaults = ReaderSettings{size: defaultSize, lineHeight: "15", font: "original", theme: "light", width: "w", margin: "m"}
+var defaults = ReaderSettings{size: defaultSize, lineHeight: "15", font: "original", theme: "system", width: "w", margin: "m"}
 
 // ParseReaderSettings reads the compact form, such as "s110.l15.fserif.tdark.wn.mm".
 // Unknown and invalid tokens are ignored.
@@ -99,12 +105,20 @@ func (s ReaderSettings) style() string {
 	var b strings.Builder
 	b.WriteString(`<style id="bookarr-reader">`)
 	b.WriteString("html{font-size:" + strconv.Itoa(s.size) + "%!important}")
-	b.WriteString("html,body{background:" + theme.bg + "!important;color:" + theme.fg + "!important}")
-	if s.theme != "light" {
-		// The book's own colours would be unreadable on these backgrounds.
-		b.WriteString("body *{color:inherit!important;background-color:transparent!important}")
+	colours := func(t struct{ bg, fg, link string }, override bool) {
+		b.WriteString("html,body{background:" + t.bg + "!important;color:" + t.fg + "!important}")
+		if override {
+			// The book's own colours would be unreadable on these backgrounds.
+			b.WriteString("body *{color:inherit!important;background-color:transparent!important}")
+		}
+		b.WriteString("a:link,a:visited{color:" + t.link + "!important}")
 	}
-	b.WriteString("a:link,a:visited{color:" + theme.link + "!important}")
+	colours(theme, s.theme == "sepia" || s.theme == "dark")
+	if s.theme == "system" {
+		b.WriteString("@media (prefers-color-scheme:dark){")
+		colours(themes["dark"], true)
+		b.WriteString("}")
+	}
 	b.WriteString("body{box-sizing:border-box!important;max-width:" + widths[s.width] + "!important;margin:0 auto!important;padding:" + margins[s.margin] + "!important}")
 	b.WriteString("body,body p,body div,body li{line-height:" + lineHeights[s.lineHeight] + "!important}")
 	if family := fonts[s.font]; family != "" {

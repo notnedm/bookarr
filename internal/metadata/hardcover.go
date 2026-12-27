@@ -65,6 +65,7 @@ func (d *hcDocument) work(id string) model.Work {
 		PageCount:     d.Pages,
 		Rating:        d.Rating,
 		RatingCount:   d.Ratings,
+		Sensitive:     IsSensitive(d.Title, nil),
 	}
 	if w.PublishedDate == "" && d.ReleaseYear > 0 {
 		w.PublishedDate = strconv.Itoa(d.ReleaseYear)
@@ -185,6 +186,7 @@ func (s *Service) hcSearch(ctx context.Context, cfg Config, q searchQuery) ([]*c
 			w.Authors = append(w.Authors, model.AuthorRef{Name: name})
 		}
 		w.Genres = firstN(d.Genres, maxGenres)
+		w.Sensitive = IsSensitive(d.Title, d.Genres)
 		if f := d.FeaturedSeries; f != nil && f.Series.Name != "" {
 			f.apply(&w)
 		} else {

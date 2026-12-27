@@ -3,6 +3,7 @@ package audio
 import (
 	"encoding/binary"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf16"
 )
@@ -172,28 +173,26 @@ func neroChapters(b []byte) []Chapter {
 	return out
 }
 
-// textChapters reads the QuickTime chapter track another track refers to: one
-// text sample per chapter.
+// textChapters reads the QuickTime chapter tracks that other tracks refer to
+// (one text sample per chapter) and returns the one with the most chapters,
+// the first on a tie. Tracks are alternatives and are never combined.
 func textChapters(r io.ReaderAt, tracks []mp4Track) []Chapter {
-	for _, ref := range tracks {
-		for _, id := range ref.chapters {
-			for _, t := range tracks {
-				if t.id != id {
-					continue
-				}
-				// A video "chapter track" (thumbnails) has another handler.
-				if hdlr, ok := find(r, t.box, "mdia", "hdlr"); ok {
-					if h := readAt(r, hdlr.start+8, 4); h != nil && string(h) != "text" && string(h) != "sbtl" {
-						continue
-					}
-				}
-				if out := readTextTrack(r, t.box); len(out) > 0 {
-					return out
-				}
+	var best []Chapter
+	for _, t := range tracks {
+		if !slices.ContainsFunc(tracks, func(ref mp4Track) bool { return slices.Contains(ref.chapters, t.id) }) {
+			continue
+		}
+		// A video "chapter track" (thumbnails) has another handler.
+		if hdlr, ok := find(r, t.box, "mdia", "hdlr"); ok {
+			if h := readAt(r, hdlr.start+8, 4); h != nil && string(h) != "text" && string(h) != "sbtl" {
+				continue
 			}
 		}
+		if out := readTextTrack(r, t.box); len(out) > len(best) {
+			best = out
+		}
 	}
-	return nil
+	return best
 }
 
 func readTextTrack(r io.ReaderAt, trak box) []Chapter {

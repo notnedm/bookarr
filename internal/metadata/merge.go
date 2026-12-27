@@ -230,6 +230,7 @@ func (cl *cluster) work() model.Work {
 		fill(&w.OpenLibraryID, o.OpenLibraryID)
 		fill(&w.GoogleID, o.GoogleID)
 		fill(&w.HardcoverID, o.HardcoverID)
+		w.Sensitive = w.Sensitive || o.Sensitive
 		// Audiobook editions have their own publisher, date and ISBN.
 		if m.src == srcAudible {
 			continue

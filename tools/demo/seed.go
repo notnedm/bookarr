@@ -137,7 +137,11 @@ func (s *seeder) importBook(slug, mediaType string, formats ...string) error {
 		case "pdf":
 			err = writePDF(path, b)
 		case "m4b":
-			err = writeAudio(path, b.minutes)
+			if slug == "wonderful-wizard-of-oz" {
+				err = writeChapteredAudio(path, b.minutes, ozChapterTitles)
+			} else {
+				err = writeAudio(path, b.minutes)
+			}
 		case "mp3": // in three parts
 			for part := 1; part <= 3 && err == nil; part++ {
 				err = writeAudio(filepath.Join(incoming, fmt.Sprintf("%s - Part %02d.mp3", name, part)), b.minutes/3)
@@ -199,23 +203,20 @@ func (s *seeder) library() error {
 	return nil
 }
 
-// shelf spreads finished books over the year so far.
+// shelf spreads finished books over the year before last, so that they never
+// put an Unbound into a screenshot.
 func (s *seeder) shelf() error {
 	put := func(client *http.Client, slug string, entry obj) error {
 		return s.call(client, "PUT", "/me/shelf/"+url.PathEscape(bySlug[slug].foreignID()), entry, nil)
 	}
-	now := time.Now()
-	start := time.Date(now.Year(), time.January, 1, 12, 0, 0, 0, time.Local)
+	start := time.Date(time.Now().Year()-2, time.January, 1, 12, 0, 0, 0, time.Local)
+	length := start.AddDate(1, 0, 0).Sub(start)
 	finish := func(client *http.Client, list []string) error {
 		for i, slug := range list {
-			done := start.Add(now.Sub(start) * time.Duration(2*i+1) / time.Duration(2*len(list)))
+			done := start.Add(length * time.Duration(2*i+1) / time.Duration(2*len(list)))
 			began := done.AddDate(0, 0, -9)
 			if began.Before(start) {
 				began = start
-			}
-			// Early on 1 January "noon" would still be in the future.
-			if done.After(now) {
-				done, began = now, now
 			}
 			mediaType := "ebook"
 			if i%3 == 2 {

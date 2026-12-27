@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Permission } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
+import { HiddenList } from '../components/book/HideMenu'
 import { ChangePasswordSection } from '../components/ChangePasswordSection'
 import { Avatar } from '../components/layout/Avatar'
 import { RequestList } from '../components/requests/RequestList'
@@ -32,6 +33,8 @@ export function ProfilePage() {
       {user.authProvider === 'local' && <ChangePasswordSection />}
       <h2 className="mb-4 text-xl font-bold text-white">My requests</h2>
       <RequestList filter="all" mine page={page} onPageChange={setPage} />
+      <h2 className="mt-8 mb-4 text-xl font-bold text-white">Hidden books</h2>
+      <HiddenList />
     </div>
   )
 }

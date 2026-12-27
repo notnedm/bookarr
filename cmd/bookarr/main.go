@@ -81,6 +81,9 @@ func run() error {
 	if err := provision.Apply(ctx, st, cfg.Env, logger); err != nil {
 		return fmt.Errorf("provisioning: %w", err)
 	}
+	if err := st.MergeDuplicateSeries(ctx); err != nil {
+		return fmt.Errorf("merging duplicate series: %w", err)
+	}
 
 	hc := &http.Client{
 		Timeout:   30 * time.Second,
@@ -109,6 +112,10 @@ func run() error {
 	lib.ConverterDataDir = cfg.DataDir
 	lib.DataDir = cfg.DataDir
 	lib.ConversionConcurrency = cfg.Conversion.Concurrency
+	// What an interrupted upload left behind.
+	if err := library.CleanStaging(cfg.Upload.TempDir); err != nil {
+		logger.Warn("cleaning upload staging folders", "error", err)
+	}
 	acq := acquisition.New(st, lib, hc, logger)
 	acq.Events = hub
 	notifier := notify.New(st, hc, logger)

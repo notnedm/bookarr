@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/notnedm/bookarr/internal/auth"
+	"github.com/notnedm/bookarr/internal/metadata"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/store"
 )
@@ -251,6 +252,7 @@ func workFromBook(b store.Book) model.Work {
 		GoogleID:       b.GoogleID,
 		HardcoverID:    b.HardcoverID,
 		Audiobook:      b.Audiobook,
+		Sensitive:      metadata.IsSensitive(b.Title, b.Genres),
 	})
 }
 

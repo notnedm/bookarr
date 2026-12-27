@@ -183,7 +183,7 @@ func (s *Server) seriesDTO(ctx context.Context, detail *model.SeriesDetail, loca
 
 // seriesBooks resolves the provider works to stored books, whichever provider
 // id they were added under, and adds the stored books of the series that the
-// providers did not return.
+// providers did not return. Omnibus records are not books of the series.
 func (s *Server) seriesBooks(ctx context.Context, detail *model.SeriesDetail, local *store.Series, u *store.User) ([]model.BookDTO, error) {
 	var linked []*store.Book // not yet claimed by a work
 	position := map[int64]string{}
@@ -273,6 +273,7 @@ func (s *Server) seriesBooks(ctx context.Context, detail *model.SeriesDetail, lo
 	for i := range out {
 		out[i].Excluded = excluded[i]
 	}
+	out = slices.DeleteFunc(out, isOmnibus)
 	if len(linked) == 0 {
 		return out, nil
 	}
