@@ -398,8 +398,11 @@ export interface MetadataSettings extends EnvManaged {
   enableGoogleBooks: boolean
   enableHardcover: boolean
   enableAudible: boolean
+  enableGoodreads: boolean
   googleBooksApiKey: string
   hardcoverApiKey: string
+  goodreadsApiKey: string
+  goodreadsUrl: string
   audibleRegion: string
 }
 

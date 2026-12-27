@@ -77,7 +77,7 @@ func (d *olDoc) candidate(covers string, want []string) *candidate {
 		Language:      pickLanguage(langs, want),
 		Publisher:     first(d.Publisher),
 		PageCount:     d.Pages,
-		Genres:        firstN(d.Subject, maxGenres),
+		Genres:        cleanGenres(d.Subject),
 		Rating:        d.RatingsAverage,
 		RatingCount:   d.RatingsCount,
 		PublishedDate: normDate(d.FirstPublishDate),
@@ -88,7 +88,7 @@ func (d *olDoc) candidate(covers string, want []string) *candidate {
 		w.PublishedDate = strconv.Itoa(d.FirstPublishYear)
 	}
 	if w.Genres == nil {
-		w.Genres = firstN(d.Subjects, maxGenres)
+		w.Genres = cleanGenres(d.Subjects)
 	}
 	for i, name := range d.AuthorName {
 		ref := model.AuthorRef{Name: name}
@@ -341,14 +341,13 @@ func (s *Service) olWork(ctx context.Context, id string) (*candidate, error) {
 		Description:   strings.TrimSpace(string(rec.Description)),
 		CoverURL:      olCover(s.config().olCovers(), "b", first(rec.Covers)),
 		PublishedDate: normDate(rec.FirstPublishDate),
+		Genres:        cleanGenres(rec.Subjects),
 		Sensitive:     IsSensitive(rec.Title, rec.Subjects),
 	}
-	// "series:<name>" subjects are Open Library's series tags, not genres.
+	// "series:<name>" subjects are Open Library's series tags.
 	for _, subject := range rec.Subjects {
 		if tag, ok := strings.CutPrefix(subject, "series:"); ok {
 			fill(&w.Series, strings.TrimSpace(strings.ReplaceAll(tag, "_", " ")))
-		} else if len(w.Genres) < maxGenres {
-			w.Genres = append(w.Genres, subject)
 		}
 	}
 	for _, a := range authors {

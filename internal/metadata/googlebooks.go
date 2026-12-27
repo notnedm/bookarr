@@ -73,7 +73,7 @@ func (v *gbVolume) candidate() *candidate {
 		PublishedDate: normDate(i.PublishedDate),
 		Publisher:     i.Publisher,
 		PageCount:     i.PageCount,
-		Genres:        firstN(i.Categories, maxGenres),
+		Genres:        cleanGenres(i.Categories),
 		Rating:        i.AverageRating,
 		RatingCount:   i.RatingsCount,
 		Sensitive:     IsSensitive(i.Title, i.Categories),

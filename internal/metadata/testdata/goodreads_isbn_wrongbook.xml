@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GoodreadsResponse>
+  <Request>
+    <authentication>true</authentication>
+      <key><![CDATA[TESTKEY]]></key>
+    <method><![CDATA[book_isbn]]></method>
+  </Request>
+  <book>
+  <id>14743668</id>
+  <title>Visiting Egypt</title>
+  <isbn><![CDATA[]]></isbn>
+  <isbn13><![CDATA[9780000000002]]></isbn13>
+  <asin><![CDATA[]]></asin>
+  <kindle_asin><![CDATA[B0D53ZBHMW]]></kindle_asin>
+  <marketplace_id><![CDATA[A39IBJ37TRP1C6]]></marketplace_id>
+  <country_code><![CDATA[AU]]></country_code>
+  <image_url>https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1361745194l/14743668._SX98_.jpg</image_url>
+  <small_image_url>https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1361745194l/14743668._SX50_.jpg</small_image_url>
+  <publication_year>1964</publication_year>
+  <publication_month></publication_month>
+  <publication_day></publication_day>
+  <publisher>Jarrolds</publisher>
+  <language_code>eng</language_code>
+  <is_ebook>false</is_ebook>
+  <description></description>
+  <work>
+  <id type="integer">20391964</id>
+  <books_count type="integer">2</books_count>
+  <best_book_id type="integer">14743668</best_book_id>
+  <reviews_count type="integer">50</reviews_count>
+  <ratings_sum type="float">8.0</ratings_sum>
+  <ratings_count type="integer">3</ratings_count>
+  <text_reviews_count type="integer">3</text_reviews_count>
+  <original_publication_year type="integer">1964</original_publication_year>
+  <original_publication_month type="integer">1</original_publication_month>
+  <original_publication_day type="integer">1</original_publication_day>
+  <original_title></original_title>
+  <original_language_id type="integer" nil="true"/>
+  <media_type>book</media_type>
+  <rating_dist>5:0|4:1|3:0|2:2|1:0|total:3</rating_dist>
+  <desc_user_id type="integer">-12</desc_user_id>
+  <default_chaptering_book_id type="integer" nil="true"/>
+  <default_description_language_code nil="true"/>
+  <work_uri>kca://work/amzn1.gr.work.v1.m5W8StY6vAp-a1r8zd0jkg</work_uri>
+</work>
+  <average_rating>2.67</average_rating>
+  <num_pages><![CDATA[]]></num_pages>
+  <format><![CDATA[]]></format>
+  <edition_information><![CDATA[1st, First Edition, Later printing]]></edition_information>
+  <ratings_count><![CDATA[3]]></ratings_count>
+  <text_reviews_count><![CDATA[3]]></text_reviews_count>
+  <url><![CDATA[https://www.goodreads.com/book/show/14743668-visiting-egypt]]></url>
+  <link><![CDATA[https://www.goodreads.com/book/show/14743668-visiting-egypt]]></link>
+  <authors>
+<author>
+<id>914116</id>
+<name>Gerald Sparrow</name>
+<role></role>
+<image_url nophoto='true'>
+<![CDATA[https://s.gr-assets.com/assets/nophoto/user/u_200x266-e183445fd1a1b5cc7075bb1cf7043306.png]]>
+</image_url>
+<small_image_url nophoto='true'>
+<![CDATA[https://s.gr-assets.com/assets/nophoto/user/u_50x66-632230dc9882b4352d753eedf9396530.png]]>
+</small_image_url>
+<link><![CDATA[https://www.goodreads.com/author/show/914116.Gerald_Sparrow]]></link>
+<average_rating>3.37</average_rating>
+<ratings_count>27</ratings_count>
+<text_reviews_count>10</text_reviews_count>
+</author>
+</authors>
+
+    <reviews_widget>
+      <![CDATA[
+        <style>
+  #goodreads-widget {
+    font-family: georgia, serif;
+    padding: 18px 0;
+    width:565px;
+  }
+  #goodreads-widget h1 {
+    font-weight:normal;
+    font-size: 16px;
+    border-bottom: 1px solid #BBB596;
+    margin-bottom: 0;
+  }
+  #goodreads-widget a {
+    text-decoration: none;
+    color:#660;
+  }
+  iframe{
+    background-color: #fff;
+  }
+  #goodreads-widget a:hover { text-decoration: underline; }
+  #goodreads-widget a:active {
+    color:#660;
+  }
+  #gr_footer {
+    width: 100%;
+    border-top: 1px solid #BBB596;
+    text-align: right;
+  }
+  #goodreads-widget .gr_branding{
+    color: #382110;
+    font-size: 11px;
+    text-decoration: none;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+</style>
+<div id="goodreads-widget">
+  <div id="gr_header"><h1><a rel="nofollow" href="https://www.goodreads.com/book/show/14743668-visiting-egypt">Visiting Egypt Reviews</a></h1></div>
+  <iframe sandbox id="the_iframe" src="https://www.goodreads.com/api/reviews_widget_iframe?did=DEVELOPER_ID&amp;format=html&amp;isbn=9780000000002&amp;links=660&amp;min_rating=&amp;review_back=fff&amp;stars=000&amp;text=000" width="565" height="400" frameborder="0"></iframe>
+  <div id="gr_footer">
+    <a class="gr_branding" target="_blank" rel="nofollow noopener noreferrer" href="https://www.goodreads.com/book/show/14743668-visiting-egypt?utm_medium=api&amp;utm_source=reviews_widget">Reviews from Goodreads.com</a>
+  </div>
+</div>
+
+      ]]>
+    </reviews_widget>
+  <popular_shelves>
+      <shelf name="to-read" count="16"/>
+      <shelf name="wcls-load-38" count="1"/>
+      <shelf name="wcls-load-40" count="1"/>
+      <shelf name="wcls-load-14" count="1"/>
+      <shelf name="wcls-load-13" count="1"/>
+      <shelf name="wcls-library" count="1"/>
+      <shelf name="wcls-load-06" count="1"/>
+      <shelf name="wcls-load-02" count="1"/>
+      <shelf name="wcls-load-03" count="1"/>
+      <shelf name="owned-ebook" count="1"/>
+      <shelf name="art" count="1"/>
+      <shelf name="travel" count="1"/>
+      <shelf name="nonfiction" count="1"/>
+      <shelf name="history" count="1"/>
+      <shelf name="british-literature" count="1"/>
+      <shelf name="biographies-and-memoirs" count="1"/>
+      <shelf name="my" count="1"/>
+      <shelf name="books" count="1"/>
+      <shelf name="default" count="1"/>
+      <shelf name="currently-reading" count="1"/>
+      <shelf name="maybes" count="1"/>
+      <shelf name="fantasy" count="1"/>
+      <shelf name="church" count="1"/>
+      <shelf name="home" count="1"/>
+      <shelf name="box-8" count="1"/>
+      <shelf name="daddy-s" count="1"/>
+      <shelf name="social-studies-history" count="1"/>
+      <shelf name="_war" count="1"/>
+  </popular_shelves>
+  <book_links>
+    <book_link>
+  <id>8</id>
+  <name>Libraries</name>
+  <link>https://www.goodreads.com/book_link/follow/8</link>
+</book_link>
+
+  </book_links>
+  <buy_links>
+    <buy_link>
+<id>1</id>
+<name>Amazon</name>
+<link>https://www.goodreads.com/book_link/follow/1</link>
+</buy_link>
+<buy_link>
+<id>10</id>
+<name>Audible</name>
+<link>https://www.goodreads.com/book_link/follow/10</link>
+</buy_link>
+<buy_link>
+<id>3</id>
+<name>Barnes &amp; Noble</name>
+<link>https://www.goodreads.com/book_link/follow/3</link>
+</buy_link>
+<buy_link>
+<id>4</id>
+<name>AbeBooks</name>
+<link>https://www.goodreads.com/book_link/follow/4</link>
+</buy_link>
+<buy_link>
+<id>1027</id>
+<name>Kobo</name>
+<link>https://www.goodreads.com/book_link/follow/1027</link>
+</buy_link>
+<buy_link>
+<id>2102</id>
+<name>Apple Books</name>
+<link>https://www.goodreads.com/book_link/follow/2102</link>
+</buy_link>
+<buy_link>
+<id>8036</id>
+<name>Google Play</name>
+<link>https://www.goodreads.com/book_link/follow/8036</link>
+</buy_link>
+<buy_link>
+<id>5</id>
+<name>Alibris</name>
+<link>https://www.goodreads.com/book_link/follow/5</link>
+</buy_link>
+<buy_link>
+<id>9</id>
+<name>Indigo</name>
+<link>https://www.goodreads.com/book_link/follow/9</link>
+</buy_link>
+<buy_link>
+<id>107</id>
+<name>Better World Books</name>
+<link>https://www.goodreads.com/book_link/follow/107</link>
+</buy_link>
+<buy_link>
+<id>7</id>
+<name>IndieBound</name>
+<link>https://www.goodreads.com/book_link/follow/7</link>
+</buy_link>
+<buy_link>
+<id>92</id>
+<name>Thriftbooks</name>
+<link>https://www.goodreads.com/book_link/follow/92</link>
+</buy_link>
+
+  </buy_links>
+  <series_works>
+    
+  </series_works>
+  
+
+</book>
+
+</GoodreadsResponse>

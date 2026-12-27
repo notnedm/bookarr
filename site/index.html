@@ -63,6 +63,7 @@
 <li><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><h3>Read in the browser</h3><p>Preview EPUB and PDF with your own text size, font, theme and width.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><h3>Series and packs</h3><p>Request a whole series. Trilogy downloads are split up, duplicate series merged.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><h3>Discover</h3><p>Rows for comics, graphic novels and long series to start.</p></li>
+<li><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><h3>Cleaner book data</h3><p>Tidier genres, plus Goodreads as an optional fallback for missing series and ratings.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><h3>Uploads and clean-up</h3><p>Admins upload their own files and delete unwanted folders found by Library Import.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><h3>History you can act on</h3><p>Open a release's source page and blocklist a bad one from history.</p></li>
 <li><svg class="icon" aria-hidden="true"><use href="#i-eye-off"/></svg><h3>You pick what shows</h3><p>Hide books from Discover. Sensitive content is hidden there by default.</p></li>
@@ -235,7 +236,7 @@
 <p>Everything is hosted on your own drives: the database and settings in <code>/config</code>, books in your library folders. Nothing is sent to a Bookarr service. <a href="docs/upgrading.html#backup">Back up <code>/config</code></a>.</p>
 <p>What does leave your server:</p>
 <ul>
-<li>Metadata and cover lookups to Open Library, Google Books, Audible and, if enabled, Hardcover.</li>
+<li>Metadata and cover lookups to Open Library, Google Books, Audible and, if enabled, Hardcover and Goodreads.</li>
 <li>The update check against GitHub; <code>BOOKARR__APP__UPDATECHECK=false</code> turns it off.</li>
 <li>Traffic to services you connect: indexers, download clients, sign-in providers and notifications.</li>
 </ul>

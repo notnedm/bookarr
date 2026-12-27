@@ -1,0 +1,881 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GoodreadsResponse>
+  <Request>
+    <authentication>true</authentication>
+      <key><![CDATA[TESTKEY]]></key>
+    <method><![CDATA[book_title]]></method>
+  </Request>
+  <book>
+  <id>8130423</id>
+  <title><![CDATA[The Battle of the Labyrinth (Percy Jackson and the Olympians, #4)]]></title>
+  <isbn><![CDATA[]]></isbn>
+  <isbn13><![CDATA[]]></isbn13>
+  <asin><![CDATA[B0DLT96V9G]]></asin>
+  <kindle_asin><![CDATA[]]></kindle_asin>
+  <marketplace_id><![CDATA[]]></marketplace_id>
+  <country_code><![CDATA[AU]]></country_code>
+  <image_url>https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1355333381l/8130423._SX98_.jpg</image_url>
+  <small_image_url>https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1355333381l/8130423._SY75_.jpg</small_image_url>
+  <publication_year>2009</publication_year>
+  <publication_month>5</publication_month>
+  <publication_day>2</publication_day>
+  <publisher>Disney Hyperion</publisher>
+  <language_code>eng</language_code>
+  <is_ebook>true</is_ebook>
+  <description><![CDATA[Percy Jackson isn't expecting freshman orientation to be any fun. But when a mysterious mortal acquaintance appears at his potential new school, followed by demon cheerleaders, things quickly move from bad to worse.<br />In this fourth installment of the blockbuster series, time is running out as war between the Olympians and the evil Titan lord Kronos draws near. Even the safe haven of Camp Half-Blood grows more vulnerable by the minute as Kronos's army prepares to invade its once impenetrable borders. To stop the invasion, Percy and his demigod friends must set out on a quest through the Labyrinth - a sprawling underground world with stunning surprises at every turn.]]></description>
+  <work>
+  <id type="integer">2377629</id>
+  <books_count type="integer">228</books_count>
+  <best_book_id type="integer">8130423</best_book_id>
+  <reviews_count type="integer">2196374</reviews_count>
+  <ratings_sum type="float">5650931.75</ratings_sum>
+  <ratings_count type="integer">1278110</ratings_count>
+  <text_reviews_count type="integer">45278</text_reviews_count>
+  <original_publication_year type="integer">2008</original_publication_year>
+  <original_publication_month type="integer">3</original_publication_month>
+  <original_publication_day type="integer">6</original_publication_day>
+  <original_title>The Battle of the Labyrinth</original_title>
+  <original_language_id type="integer" nil="true"/>
+  <media_type>book</media_type>
+  <rating_dist>5:711325|4:418841|3:126940|2:15497|1:5507|total:1278110</rating_dist>
+  <desc_user_id type="integer">21782186</desc_user_id>
+  <default_chaptering_book_id type="integer" nil="true"/>
+  <default_description_language_code nil="true"/>
+  <work_uri>kca://work/amzn1.gr.work.v1.crQxkWK-Tmfeq9S-xiczlw</work_uri>
+</work>
+  <average_rating>4.42</average_rating>
+  <num_pages><![CDATA[361]]></num_pages>
+  <format><![CDATA[]]></format>
+  <edition_information><![CDATA[]]></edition_information>
+  <ratings_count><![CDATA[418716]]></ratings_count>
+  <text_reviews_count><![CDATA[31927]]></text_reviews_count>
+  <url><![CDATA[https://www.goodreads.com/book/show/8130423-the-battle-of-the-labyrinth]]></url>
+  <link><![CDATA[https://www.goodreads.com/book/show/8130423-the-battle-of-the-labyrinth]]></link>
+  <authors>
+<author>
+<id>15872</id>
+<name>Rick Riordan</name>
+<role></role>
+<image_url nophoto='false'>
+<![CDATA[https://images.gr-assets.com/authors/1679846356p5/15872.jpg]]>
+</image_url>
+<small_image_url nophoto='false'>
+<![CDATA[https://images.gr-assets.com/authors/1679846356p2/15872.jpg]]>
+</small_image_url>
+<link><![CDATA[https://www.goodreads.com/author/show/15872.Rick_Riordan]]></link>
+<average_rating>4.34</average_rating>
+<ratings_count>15971103</ratings_count>
+<text_reviews_count>723033</text_reviews_count>
+</author>
+</authors>
+
+    <reviews_widget>
+      <![CDATA[
+        <style>
+  #goodreads-widget {
+    font-family: georgia, serif;
+    padding: 18px 0;
+    width:565px;
+  }
+  #goodreads-widget h1 {
+    font-weight:normal;
+    font-size: 16px;
+    border-bottom: 1px solid #BBB596;
+    margin-bottom: 0;
+  }
+  #goodreads-widget a {
+    text-decoration: none;
+    color:#660;
+  }
+  iframe{
+    background-color: #fff;
+  }
+  #goodreads-widget a:hover { text-decoration: underline; }
+  #goodreads-widget a:active {
+    color:#660;
+  }
+  #gr_footer {
+    width: 100%;
+    border-top: 1px solid #BBB596;
+    text-align: right;
+  }
+  #goodreads-widget .gr_branding{
+    color: #382110;
+    font-size: 11px;
+    text-decoration: none;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+</style>
+<div id="goodreads-widget">
+  <div id="gr_header"><h1><a rel="nofollow" href="https://www.goodreads.com/book/show/8130423-the-battle-of-the-labyrinth">The Battle of the Labyrinth Reviews</a></h1></div>
+  <iframe sandbox id="the_iframe" src="https://www.goodreads.com/api/reviews_widget_iframe?did=DEVELOPER_ID&amp;format=html&amp;isbn=B0DLT96V9G&amp;links=660&amp;min_rating=&amp;review_back=fff&amp;stars=000&amp;text=000" width="565" height="400" frameborder="0"></iframe>
+  <div id="gr_footer">
+    <a class="gr_branding" target="_blank" rel="nofollow noopener noreferrer" href="https://www.goodreads.com/book/show/8130423-the-battle-of-the-labyrinth?utm_medium=api&amp;utm_source=reviews_widget">Reviews from Goodreads.com</a>
+  </div>
+</div>
+
+      ]]>
+    </reviews_widget>
+  <popular_shelves>
+      <shelf name="to-read" count="266128"/>
+      <shelf name="fantasy" count="21493"/>
+      <shelf name="currently-reading" count="21321"/>
+      <shelf name="favorites" count="12164"/>
+      <shelf name="young-adult" count="6908"/>
+      <shelf name="mythology" count="6845"/>
+      <shelf name="owned" count="6401"/>
+      <shelf name="books-i-own" count="5292"/>
+      <shelf name="fiction" count="3849"/>
+      <shelf name="percy-jackson" count="3682"/>
+      <shelf name="middle-grade" count="3423"/>
+      <shelf name="ya" count="3271"/>
+      <shelf name="rick-riordan" count="2985"/>
+      <shelf name="series" count="2392"/>
+      <shelf name="physical-tbr" count="2340"/>
+      <shelf name="adventure" count="2123"/>
+      <shelf name="greek-mythology" count="1838"/>
+      <shelf name="owned-books" count="1395"/>
+      <shelf name="favourites" count="1250"/>
+      <shelf name="tbr" count="1106"/>
+      <shelf name="audiobook" count="1055"/>
+      <shelf name="urban-fantasy" count="1044"/>
+      <shelf name="childhood" count="1036"/>
+      <shelf name="my-library" count="1002"/>
+      <shelf name="childrens" count="998"/>
+      <shelf name="my-books" count="935"/>
+      <shelf name="5-stars" count="910"/>
+      <shelf name="library" count="867"/>
+      <shelf name="audiobooks" count="844"/>
+      <shelf name="bookshelf" count="799"/>
+      <shelf name="did-not-finish" count="738"/>
+      <shelf name="reread" count="731"/>
+      <shelf name="re-read" count="725"/>
+      <shelf name="ya-fantasy" count="662"/>
+      <shelf name="magic" count="630"/>
+      <shelf name="children" count="629"/>
+      <shelf name="my-bookshelf" count="621"/>
+      <shelf name="riordanverse" count="614"/>
+      <shelf name="on-my-shelf" count="587"/>
+      <shelf name="kindle" count="565"/>
+      <shelf name="kids" count="533"/>
+      <shelf name="i-own" count="492"/>
+      <shelf name="favs" count="487"/>
+      <shelf name="4-stars" count="470"/>
+      <shelf name="children-s" count="465"/>
+      <shelf name="percy-jackson-and-the-olympians" count="460"/>
+      <shelf name="ebook" count="459"/>
+      <shelf name="books" count="439"/>
+      <shelf name="books-i-have" count="438"/>
+      <shelf name="fantasia" count="432"/>
+      <shelf name="all-time-favorites" count="396"/>
+      <shelf name="action" count="376"/>
+      <shelf name="pjo" count="375"/>
+      <shelf name="favorite-books" count="367"/>
+      <shelf name="have" count="364"/>
+      <shelf name="romance" count="360"/>
+      <shelf name="childhood-books" count="359"/>
+      <shelf name="teen" count="355"/>
+      <shelf name="audio" count="354"/>
+      <shelf name="home-library" count="353"/>
+      <shelf name="physical" count="347"/>
+      <shelf name="middle-school" count="341"/>
+      <shelf name="default" count="335"/>
+      <shelf name="on-my-bookshelf" count="329"/>
+      <shelf name="favorite" count="328"/>
+      <shelf name="sci-fi-fantasy" count="315"/>
+      <shelf name="favoritos" count="314"/>
+      <shelf name="to-buy" count="313"/>
+      <shelf name="rereads" count="309"/>
+      <shelf name="childhood-reads" count="304"/>
+      <shelf name="2024-reads" count="302"/>
+      <shelf name="fantasía" count="298"/>
+      <shelf name="novels" count="294"/>
+      <shelf name="riordan" count="292"/>
+      <shelf name="contemporary" count="286"/>
+      <shelf name="physical-books" count="285"/>
+      <shelf name="personal-library" count="284"/>
+      <shelf name="ya-fiction" count="278"/>
+      <shelf name="childhood-favorites" count="274"/>
+      <shelf name="ebooks" count="271"/>
+      <shelf name="children-s-books" count="271"/>
+      <shelf name="fantasy-sci-fi" count="267"/>
+      <shelf name="re-reads" count="265"/>
+      <shelf name="percy-jackson-series" count="265"/>
+      <shelf name="english" count="259"/>
+      <shelf name="faves" count="258"/>
+      <shelf name="5-star" count="256"/>
+      <shelf name="action-adventure" count="253"/>
+      <shelf name="read-in-2020" count="242"/>
+      <shelf name="finished" count="239"/>
+      <shelf name="greek" count="233"/>
+      <shelf name="nostalgia" count="232"/>
+      <shelf name="gods" count="229"/>
+      <shelf name="five-stars" count="225"/>
+      <shelf name="read-in-2021" count="224"/>
+      <shelf name="books-owned" count="224"/>
+      <shelf name="read-in-2024" count="218"/>
+      <shelf name="paranormal" count="217"/>
+      <shelf name="bought" count="212"/>
+      <shelf name="borrowed" count="211"/>
+  </popular_shelves>
+  <book_links>
+    <book_link>
+  <id>8</id>
+  <name>Libraries</name>
+  <link>https://www.goodreads.com/book_link/follow/8</link>
+</book_link>
+
+  </book_links>
+  <buy_links>
+    <buy_link>
+<id>1</id>
+<name>Amazon</name>
+<link>https://www.goodreads.com/book_link/follow/1</link>
+</buy_link>
+<buy_link>
+<id>10</id>
+<name>Audible</name>
+<link>https://www.goodreads.com/book_link/follow/10</link>
+</buy_link>
+<buy_link>
+<id>3</id>
+<name>Barnes &amp; Noble</name>
+<link>https://www.goodreads.com/book_link/follow/3</link>
+</buy_link>
+<buy_link>
+<id>4</id>
+<name>AbeBooks</name>
+<link>https://www.goodreads.com/book_link/follow/4</link>
+</buy_link>
+<buy_link>
+<id>1027</id>
+<name>Kobo</name>
+<link>https://www.goodreads.com/book_link/follow/1027</link>
+</buy_link>
+<buy_link>
+<id>2102</id>
+<name>Apple Books</name>
+<link>https://www.goodreads.com/book_link/follow/2102</link>
+</buy_link>
+<buy_link>
+<id>8036</id>
+<name>Google Play</name>
+<link>https://www.goodreads.com/book_link/follow/8036</link>
+</buy_link>
+<buy_link>
+<id>5</id>
+<name>Alibris</name>
+<link>https://www.goodreads.com/book_link/follow/5</link>
+</buy_link>
+<buy_link>
+<id>9</id>
+<name>Indigo</name>
+<link>https://www.goodreads.com/book_link/follow/9</link>
+</buy_link>
+<buy_link>
+<id>107</id>
+<name>Better World Books</name>
+<link>https://www.goodreads.com/book_link/follow/107</link>
+</buy_link>
+<buy_link>
+<id>7</id>
+<name>IndieBound</name>
+<link>https://www.goodreads.com/book_link/follow/7</link>
+</buy_link>
+<buy_link>
+<id>92</id>
+<name>Thriftbooks</name>
+<link>https://www.goodreads.com/book_link/follow/92</link>
+</buy_link>
+
+  </buy_links>
+  <series_works>
+    <series_work>
+<id>407929</id>
+<user_position>4</user_position>
+<series>
+<id>40736</id>
+<title>
+<![CDATA[
+    Percy Jackson and the Olympians
+]]>
+</title>
+<description>
+<![CDATA[
+    The series that started it all. Join the adventures of Percy Jackson and his demigod friends as they fight mythological monsters and the forces of the titan lord Kronos. 
+    
+    The sequel/spin-off series:  
+    <a href="http://www.goodreads.com/series/51379-heroes-of-olympus">The Heroes of Olympus</a> 
+    <a href="https://www.goodreads.com/series/162088-the-trials-of-apollo">The Trials of Apollo</a>
+]]>
+</description>
+<note>
+<![CDATA[
+]]>
+</note>
+<series_works_count>12</series_works_count>
+<primary_work_count>8</primary_work_count>
+<numbered>true</numbered>
+</series>
+
+</series_work>
+<series_work>
+<id>937058</id>
+<user_position>4</user_position>
+<series>
+<id>183923</id>
+<title>
+<![CDATA[
+    Camp Half-Blood Chronicles
+]]>
+</title>
+<description>
+<![CDATA[
+    This is the franchise of books by Rick Riordan composed of all the books, short stories, graphic novels, and companions in the <a href="https://www.goodreads.com/series/40736-percy-jackson-and-the-olympians">Percy Jackson and the Olympians</a>, <a href="https://www.goodreads.com/series/51379-the-heroes-of-olympus">The Heroes of Olympus</a>, and <a href="https://www.goodreads.com/series/162088-the-trials-of-apollo">The Trials of Apollo</a> series.
+    
+    Each of the installments are numbered according to the logic chronological order of the book.
+    
+    This series is known to take place in the same fictional universe as two of Riordan's other series, <a href="https://www.goodreads.com/series/49971-kane-chronicles">The Kane Chronicles</a>, and <a href="https://www.goodreads.com/series/82212-magnus-chase-and-the-gods-of-asgard">Magnus Chase and the Gods of Asgard</a>.
+]]>
+</description>
+<note>
+<![CDATA[
+]]>
+</note>
+<series_works_count>40</series_works_count>
+<primary_work_count>20</primary_work_count>
+<numbered>true</numbered>
+</series>
+
+</series_work>
+
+  </series_works>
+  <similar_books>
+          <book>
+<id>7260188</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.hFVPFpO-8DyF11Gy1k4d7A]]></uri>
+<title><![CDATA[Mockingjay (The Hunger Games, #3)]]></title>
+<title_without_series>Mockingjay</title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/7260188-mockingjay]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1586722918l/7260188._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1586722918l/7260188._SX98_.jpg]]></image_url>
+<num_pages>392</num_pages>
+
+<work>
+<id>8812783</id>
+</work>
+<isbn>0439023513</isbn>
+<isbn13>9780439023511</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2010</publication_year>
+<publication_month>8</publication_month>
+<publication_day>24</publication_day>
+<authors>
+<author>
+<id>153394</id>
+<name>Suzanne Collins</name>
+<link><![CDATA[https://www.goodreads.com/author/show/153394.Suzanne_Collins]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>6148028</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.c5JlFHJrTIJY5yfmJN8b0w]]></uri>
+<title><![CDATA[Catching Fire (The Hunger Games, #2)]]></title>
+<title_without_series>Catching Fire</title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/6148028-catching-fire]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1586722941l/6148028._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1586722941l/6148028._SX98_.jpg]]></image_url>
+<num_pages>391</num_pages>
+
+<work>
+<id>6171458</id>
+</work>
+<isbn>0439023491</isbn>
+<isbn13>9780439023498</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2009</publication_year>
+<publication_month>9</publication_month>
+<publication_day>1</publication_day>
+<authors>
+<author>
+<id>153394</id>
+<name>Suzanne Collins</name>
+<link><![CDATA[https://www.goodreads.com/author/show/153394.Suzanne_Collins]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>7736086</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.zO_HiomcBSkImLuby10RiA]]></uri>
+<title><![CDATA[The Lightning Thief: The Graphic Novel (Percy Jackson and the Olympians: The Graphic Novels, #1)]]></title>
+<title_without_series><![CDATA[The Lightning Thief: The Graphic Novel]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/7736086-the-lightning-thief]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1347899366l/7736086._SX50_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1347899366l/7736086._SX98_.jpg]]></image_url>
+<num_pages>135</num_pages>
+
+<work>
+<id>21446358</id>
+</work>
+<isbn>1423116968</isbn>
+<isbn13>9781423116967</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2010</publication_year>
+<publication_month>10</publication_month>
+<publication_day>12</publication_day>
+<authors>
+<author>
+<id>105630</id>
+<name>Robert Venditti</name>
+<link><![CDATA[https://www.goodreads.com/author/show/105630.Robert_Venditti]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>58613451</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v3.g6TC0LbDozPKE-p0]]></uri>
+<title><![CDATA[Harry Potter and the Order of the Phoenix (Harry Potter, #5)]]></title>
+<title_without_series><![CDATA[Harry Potter and the Order of the Phoenix]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/58613451-harry-potter-and-the-order-of-the-phoenix]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627045351l/58613451._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627045351l/58613451._SX98_.jpg]]></image_url>
+<num_pages>896</num_pages>
+
+<work>
+<id>2809203</id>
+</work>
+<isbn></isbn>
+<isbn13></isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2003</publication_year>
+<publication_month>6</publication_month>
+<publication_day>21</publication_day>
+<authors>
+<author>
+<id>1077326</id>
+<name>J.K. Rowling</name>
+<link><![CDATA[https://www.goodreads.com/author/show/1077326.J_K_Rowling]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>58613345</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v3.cRf9brc6rzxqRoRo]]></uri>
+<title><![CDATA[Harry Potter and the Half-Blood Prince (Harry Potter, #6)]]></title>
+<title_without_series><![CDATA[Harry Potter and the Half-Blood Prince]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/58613345-harry-potter-and-the-half-blood-prince]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627043894l/58613345._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627043894l/58613345._SX98_.jpg]]></image_url>
+<num_pages>672</num_pages>
+
+<work>
+<id>41335427</id>
+</work>
+<isbn></isbn>
+<isbn13></isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2005</publication_year>
+<publication_month>7</publication_month>
+<publication_day>16</publication_day>
+<authors>
+<author>
+<id>1077326</id>
+<name>J.K. Rowling</name>
+<link><![CDATA[https://www.goodreads.com/author/show/1077326.J_K_Rowling]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>42845868</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.mKTxNXmuXoORLsdRO-JAVA]]></uri>
+<title><![CDATA[Percy Jackson and the Last Olympian (Percy Jackson: The Graphic Novels #5)]]></title>
+<title_without_series><![CDATA[Percy Jackson and the Last Olympian]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/42845868-percy-jackson-and-the-last-olympian]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1629909886l/42845868._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1629909886l/42845868._SX98_.jpg]]></image_url>
+<num_pages></num_pages>
+
+<work>
+<id>66609129</id>
+</work>
+<isbn></isbn>
+<isbn13></isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year></publication_year>
+<publication_month></publication_month>
+<publication_day></publication_day>
+<authors>
+<author>
+<id>105630</id>
+<name>Robert Venditti</name>
+<link><![CDATA[https://www.goodreads.com/author/show/105630.Robert_Venditti]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>58613224</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v3.42XEZQ_l2RuXzZHw]]></uri>
+<title><![CDATA[Harry Potter and the Deathly Hallows (Harry Potter, #7)]]></title>
+<title_without_series><![CDATA[Harry Potter and the Deathly Hallows]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/58613224-harry-potter-and-the-deathly-hallows]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627042661l/58613224._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627042661l/58613224._SX98_.jpg]]></image_url>
+<num_pages>784</num_pages>
+
+<work>
+<id>2963218</id>
+</work>
+<isbn>0545010225</isbn>
+<isbn13>9780545010221</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2007</publication_year>
+<publication_month>7</publication_month>
+<publication_day>21</publication_day>
+<authors>
+<author>
+<id>1077326</id>
+<name>J.K. Rowling</name>
+<link><![CDATA[https://www.goodreads.com/author/show/1077326.J_K_Rowling]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>58613424</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v3.aMMXdjhgEp8dkNEQ]]></uri>
+<title><![CDATA[Harry Potter and the Goblet of Fire (Harry Potter, #4)]]></title>
+<title_without_series><![CDATA[Harry Potter and the Goblet of Fire]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/58613424-harry-potter-and-the-goblet-of-fire]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627044952l/58613424._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1627044952l/58613424._SX98_.jpg]]></image_url>
+<num_pages>752</num_pages>
+
+<work>
+<id>3046572</id>
+</work>
+<isbn></isbn>
+<isbn13></isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2000</publication_year>
+<publication_month>7</publication_month>
+<publication_day>8</publication_day>
+<authors>
+<author>
+<id>1077326</id>
+<name>J.K. Rowling</name>
+<link><![CDATA[https://www.goodreads.com/author/show/1077326.J_K_Rowling]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>2767052</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.YaoKZD8xVx72w5T1ZgR1YQ]]></uri>
+<title><![CDATA[The Hunger Games (The Hunger Games, #1)]]></title>
+<title_without_series>The Hunger Games</title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/2767052-the-hunger-games]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1586722975l/2767052._SX50_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1586722975l/2767052._SX98_.jpg]]></image_url>
+<num_pages>374</num_pages>
+
+<work>
+<id>2792775</id>
+</work>
+<isbn>0439023483</isbn>
+<isbn13>9780439023481</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2008</publication_year>
+<publication_month>10</publication_month>
+<publication_day>14</publication_day>
+<authors>
+<author>
+<id>153394</id>
+<name>Suzanne Collins</name>
+<link><![CDATA[https://www.goodreads.com/author/show/153394.Suzanne_Collins]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>239754337</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v3.Cbl_rSkSayE09Fsj]]></uri>
+<title><![CDATA[Harry Potter and the Chamber of Secrets (Harry Potter, #2)]]></title>
+<title_without_series><![CDATA[Harry Potter and the Chamber of Secrets]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/239754337-harry-potter-and-the-chamber-of-secrets]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1791230627l/239754337._SX50_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1791230627l/239754337._SX98_.jpg]]></image_url>
+<num_pages>10</num_pages>
+
+<work>
+<id>6231171</id>
+</work>
+<isbn></isbn>
+<isbn13></isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year></publication_year>
+<publication_month></publication_month>
+<publication_day></publication_day>
+<authors>
+<author>
+<id>1077326</id>
+<name>J.K. Rowling</name>
+<link><![CDATA[https://www.goodreads.com/author/show/1077326.J_K_Rowling]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>5</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.om7j-Dd6wInrhO7TVy51Ow]]></uri>
+<title><![CDATA[Harry Potter and the Prisoner of Azkaban (Harry Potter, #3)]]></title>
+<title_without_series><![CDATA[Harry Potter and the Prisoner of Azkaban]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/5.Harry_Potter_and_the_Prisoner_of_Azkaban]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1630547330l/5._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1630547330l/5._SX98_.jpg]]></image_url>
+<num_pages>547</num_pages>
+
+<work>
+<id>2402163</id>
+</work>
+<isbn>043965548X</isbn>
+<isbn13>9780439655484</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2004</publication_year>
+<publication_month>5</publication_month>
+<publication_day>1</publication_day>
+<authors>
+<author>
+<id>1077326</id>
+<name>J.K. Rowling</name>
+<link><![CDATA[https://www.goodreads.com/author/show/1077326.J_K_Rowling]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>6186357</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.VfpYTQl933R94tGQCe2N7Q]]></uri>
+<title><![CDATA[The Maze Runner (The Maze Runner, #1)]]></title>
+<title_without_series>The Maze Runner</title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/6186357-the-maze-runner]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1375596592l/6186357._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1375596592l/6186357._SX98_.jpg]]></image_url>
+<num_pages>384</num_pages>
+
+<work>
+<id>6366642</id>
+</work>
+<isbn>0385737947</isbn>
+<isbn13>9780385737944</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year></publication_year>
+<publication_month></publication_month>
+<publication_day></publication_day>
+<authors>
+<author>
+<id>348878</id>
+<name>James Dashner</name>
+<link><![CDATA[https://www.goodreads.com/author/show/348878.James_Dashner]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>51901147</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v3.XxMS_5QxJ1gKTsrF]]></uri>
+<title><![CDATA[The Ballad of Songbirds and Snakes (The Hunger Games, #0)]]></title>
+<title_without_series><![CDATA[The Ballad of Songbirds and Snakes]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/51901147-the-ballad-of-songbirds-and-snakes]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1593892032l/51901147._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1593892032l/51901147._SX98_.jpg]]></image_url>
+<num_pages>541</num_pages>
+
+<work>
+<id>71367421</id>
+</work>
+<isbn></isbn>
+<isbn13></isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year></publication_year>
+<publication_month></publication_month>
+<publication_day></publication_day>
+<authors>
+<author>
+<id>153394</id>
+<name>Suzanne Collins</name>
+<link><![CDATA[https://www.goodreads.com/author/show/153394.Suzanne_Collins]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>214331246</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v3.XmCCEB7o36HfAnoB]]></uri>
+<title><![CDATA[Sunrise on the Reaping (The Hunger Games)]]></title>
+<title_without_series>Sunrise on the Reaping</title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/214331246-sunrise-on-the-reaping]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1729085500l/214331246._SX50_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1729085500l/214331246._SX98_.jpg]]></image_url>
+<num_pages>382</num_pages>
+
+<work>
+<id>220600716</id>
+</work>
+<isbn>1546171460</isbn>
+<isbn13>9781546171461</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year></publication_year>
+<publication_month></publication_month>
+<publication_day></publication_day>
+<authors>
+<author>
+<id>153394</id>
+<name>Suzanne Collins</name>
+<link><![CDATA[https://www.goodreads.com/author/show/153394.Suzanne_Collins]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>18264901</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.jjbhux1n6JkBbNihVrzcFQ]]></uri>
+<title><![CDATA[The Lost Hero: The Graphic Novel  (The Heroes of Olympus: The Graphic Novels, #1)]]></title>
+<title_without_series><![CDATA[The Lost Hero: The Graphic Novel]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/18264901-the-lost-hero]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1407106006l/18264901._SX50_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1407106006l/18264901._SX98_.jpg]]></image_url>
+<num_pages>200</num_pages>
+
+<work>
+<id>25725218</id>
+</work>
+<isbn>1423163257</isbn>
+<isbn13>9781423163251</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year></publication_year>
+<publication_month></publication_month>
+<publication_day></publication_day>
+<authors>
+<author>
+<id>105630</id>
+<name>Robert Venditti</name>
+<link><![CDATA[https://www.goodreads.com/author/show/105630.Robert_Venditti]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>7864437</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.bWiyAQMS-hZLSe_c_KkN4Q]]></uri>
+<title><![CDATA[The Death Cure (The Maze Runner, #3)]]></title>
+<title_without_series>The Death Cure</title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/7864437-the-death-cure]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1303997647l/7864437._SY75_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1303997647l/7864437._SX98_.jpg]]></image_url>
+<num_pages>325</num_pages>
+
+<work>
+<id>11022464</id>
+</work>
+<isbn>0385738773</isbn>
+<isbn13>9780385738774</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2011</publication_year>
+<publication_month>10</publication_month>
+<publication_day>11</publication_day>
+<authors>
+<author>
+<id>348878</id>
+<name>James Dashner</name>
+<link><![CDATA[https://www.goodreads.com/author/show/348878.James_Dashner]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>12029129</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.EwU1Iv7FyMmn_H4D0fGo5w]]></uri>
+<title><![CDATA[The Sea of Monsters: The Graphic Novel (Percy Jackson and the Olympians: The Graphic Novels, #2)]]></title>
+<title_without_series><![CDATA[The Sea of Monsters: The Graphic Novel]]></title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/12029129-the-sea-of-monsters]]></link>
+<small_image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1322487564l/12029129._SX50_.jpg]]></small_image_url>
+<image_url><![CDATA[https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1322487564l/12029129._SX98_.jpg]]></image_url>
+<num_pages></num_pages>
+
+<work>
+<id>16995316</id>
+</work>
+<isbn>142314550X</isbn>
+<isbn13>9781423145509</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year>2013</publication_year>
+<publication_month>7</publication_month>
+<publication_day>2</publication_day>
+<authors>
+<author>
+<id>105630</id>
+<name>Robert Venditti</name>
+<link><![CDATA[https://www.goodreads.com/author/show/105630.Robert_Venditti]]></link>
+</author>
+</authors>
+</book>
+
+          <book>
+<id>7631105</id>
+<uri><![CDATA[kca://book/amzn1.gr.book.v1.LDSwf7ssZ_XMFWkRV4cvzw]]></uri>
+<title><![CDATA[The Scorch Trials (The Maze Runner, #2)]]></title>
+<title_without_series>The Scorch Trials</title_without_series>
+<link><![CDATA[https://www.goodreads.com/book/show/7631105-the-scorch-trials]]></link>
+<small_image_url><![CDATA[https://s.gr-assets.com/assets/nophoto/book/50x75-1b903c9eac1b2ba789662c08a0ae41e6.png]]></small_image_url>
+<image_url><![CDATA[https://s.gr-assets.com/assets/nophoto/book/111x148-675b3b2743c83e96e2540d2929d5f4d2.png]]></image_url>
+<num_pages>362</num_pages>
+
+<work>
+<id>6574198</id>
+</work>
+<isbn>0385738757</isbn>
+<isbn13>9780385738750</isbn13>
+<average_rating>4.42</average_rating>
+<ratings_count>1278110</ratings_count>
+<publication_year></publication_year>
+<publication_month></publication_month>
+<publication_day></publication_day>
+<authors>
+<author>
+<id>348878</id>
+<name>James Dashner</name>
+<link><![CDATA[https://www.goodreads.com/author/show/348878.James_Dashner]]></link>
+</author>
+</authors>
+</book>
+
+  </similar_books>
+  
+
+</book>
+
+</GoodreadsResponse>

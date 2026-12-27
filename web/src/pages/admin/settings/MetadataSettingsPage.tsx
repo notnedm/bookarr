@@ -13,6 +13,7 @@ const PROVIDERS = [
   { id: 'googlebooks', label: 'Google Books', toggle: 'enableGoogleBooks', key: 'googleBooksApiKey', description: 'API key is optional.' },
   { id: 'hardcover', label: 'Hardcover', toggle: 'enableHardcover', key: 'hardcoverApiKey', description: 'Requires an API key.' },
   { id: 'audible', label: 'Audible', toggle: 'enableAudible', key: undefined, description: 'Audiobook narrators, duration and covers.' },
+  { id: 'goodreads', label: 'Goodreads', toggle: 'enableGoodreads', key: 'goodreadsApiKey', description: "Fallback for series and genres. Uses Goodreads' retired API, which can stop working at any time." },
 ] as const
 
 const REGIONS = ['us', 'uk', 'ca', 'au', 'de', 'fr', 'it', 'es', 'in', 'jp']

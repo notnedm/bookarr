@@ -11,6 +11,7 @@ const (
 	defaultOpenLibraryCoversURL = "https://covers.openlibrary.org"
 	defaultGoogleBooksURL       = "https://www.googleapis.com/books/v1"
 	defaultHardcoverURL         = "https://api.hardcover.app/v1/graphql"
+	defaultGoodreadsURL         = "https://www.goodreads.com"
 )
 
 // endpoint is the override without trailing slashes, or def.
@@ -28,6 +29,8 @@ func (c Config) gbBase() string { return endpoint(c.GoogleBooksURL, defaultGoogl
 
 func (c Config) hcURL() string { return endpoint(c.HardcoverURL, defaultHardcoverURL) }
 
+func (c Config) grBase() string { return endpoint(c.GoodreadsURL, defaultGoodreadsURL) }
+
 // audibleBase is the Audible API of the configured region unless overridden.
 func (c Config) audibleBase() string {
 	tld, ok := audibleTLDs[strings.ToLower(c.AudibleRegion)]
@@ -42,7 +45,7 @@ func (c Config) audibleBase() string {
 func (s *Service) EndpointOverrides() []string {
 	c := s.config()
 	var out []string
-	for _, u := range []string{c.OpenLibraryURL, c.OpenLibraryCoversURL, c.GoogleBooksURL, c.HardcoverURL, c.AudibleURL} {
+	for _, u := range []string{c.OpenLibraryURL, c.OpenLibraryCoversURL, c.GoogleBooksURL, c.HardcoverURL, c.AudibleURL, c.GoodreadsURL} {
 		if u != "" {
 			out = append(out, u)
 		}

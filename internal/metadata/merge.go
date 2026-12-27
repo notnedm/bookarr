@@ -16,7 +16,12 @@ const (
 	srcGoogle
 	srcHardcover
 	srcAudible
+	srcGoodreads
 )
+
+// fallback reports providers that only enrich other providers' records: they are
+// not searched for users and never give a book its identity.
+func (s source) fallback() bool { return s == srcGoodreads }
 
 // candidate is one provider's record of a work.
 type candidate struct {
@@ -244,9 +249,6 @@ func (cl *cluster) work() model.Work {
 		if w.PageCount == 0 {
 			w.PageCount = o.PageCount
 		}
-		if len(w.Genres) == 0 {
-			w.Genres = o.Genres
-		}
 		if w.RatingCount == 0 && o.RatingCount > 0 || w.Rating == 0 {
 			w.Rating, w.RatingCount = o.Rating, o.RatingCount
 		}
@@ -255,8 +257,20 @@ func (cl *cluster) work() model.Work {
 		}
 	}
 
+	// Open Library subjects are the noisiest, so they come last.
+	w.Genres = nil
+genres:
+	for _, src := range []source{srcHardcover, srcGoodreads, srcGoogle, srcOpenLibrary} {
+		for _, m := range members {
+			if m.src == src && len(m.w.Genres) > 0 {
+				w.Genres = m.w.Genres
+				break genres
+			}
+		}
+	}
+
 	var description, cover string
-	for _, src := range []source{srcHardcover, srcGoogle, srcOpenLibrary, srcAudible} {
+	for _, src := range []source{srcHardcover, srcGoogle, srcOpenLibrary, srcAudible, srcGoodreads} {
 		for _, m := range members {
 			if m.src == src {
 				fill(&description, m.w.Description)
@@ -267,7 +281,7 @@ func (cl *cluster) work() model.Work {
 	w.Description, w.CoverURL = description, cover
 	// Providers with stable series IDs come first.
 series:
-	for _, src := range []source{srcHardcover, srcAudible, srcOpenLibrary, srcGoogle} {
+	for _, src := range []source{srcHardcover, srcAudible, srcGoodreads, srcOpenLibrary, srcGoogle} {
 		for _, m := range members {
 			if m.src == src && m.w.Series != "" {
 				w.Series, w.SeriesPosition, w.SeriesForeignID = m.w.Series, m.w.SeriesPosition, m.w.SeriesForeignID

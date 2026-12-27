@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -35,13 +36,25 @@ type request struct {
 	auth    string
 	class   cacheClass
 	noCache bool // skip cached answers
+	xml     bool // the response is XML, not JSON
+	// missTTL, when set, also caches a 404 (as an empty body) for that long.
+	missTTL time.Duration
+	// throttle, when set, paces the requests that reach the network.
+	throttle *throttle
+}
+
+func (r request) decode(data []byte, dst any) error {
+	if r.xml {
+		return xml.Unmarshal(data, dst)
+	}
+	return json.Unmarshal(data, dst)
 }
 
 // apiError is implemented by response types that report failures in a 200 body.
 type apiError interface{ apiErr() error }
 
-// fetch performs r and decodes the JSON response into dst, serving and filling
-// the response cache. Errors never contain the URL, which may carry an API key.
+// fetch performs r and decodes the response into dst, serving and filling the
+// response cache. Errors never contain the URL, which may carry an API key.
 func (s *Service) fetch(ctx context.Context, r request, dst any) error {
 	s.mu.RLock()
 	st, gen := s.store, s.gen
@@ -49,7 +62,10 @@ func (s *Service) fetch(ctx context.Context, r request, dst any) error {
 	key := cacheKey(r, gen)
 	if !r.noCache {
 		if data, ok := s.lookup(ctx, st, key); ok {
-			return json.Unmarshal(data, dst)
+			if len(data) == 0 && r.missTTL > 0 {
+				return ErrNotFound
+			}
+			return r.decode(data, dst)
 		}
 	}
 	host := hostOf(r.url)
@@ -58,6 +74,15 @@ func (s *Service) fetch(ctx context.Context, r request, dst any) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
+	if r.throttle != nil {
+		if err := r.throttle.wait(ctx); err != nil {
+			return err
+		}
+		// The host may have asked us to back off while this request queued.
+		if s.coolingDown(host) {
+			return errRateLimited
+		}
+	}
 
 	method, body := http.MethodGet, io.Reader(nil)
 	if r.body != nil {
@@ -68,7 +93,11 @@ func (s *Service) fetch(ctx context.Context, r request, dst any) error {
 		return redact(err)
 	}
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "application/json")
+	accept := "application/json"
+	if r.xml {
+		accept = "application/xml"
+	}
+	req.Header.Set("Accept", accept)
 	if r.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -82,6 +111,9 @@ func (s *Service) fetch(ctx context.Context, r request, dst any) error {
 	defer res.Body.Close()
 	switch {
 	case res.StatusCode == http.StatusNotFound:
+		if r.missTTL > 0 {
+			s.remember(ctx, st, key, nil, r.missTTL)
+		}
 		return ErrNotFound
 	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusServiceUnavailable:
 		s.coolDown(host, res.Header.Get("Retry-After"))
@@ -96,7 +128,7 @@ func (s *Service) fetch(ctx context.Context, r request, dst any) error {
 	if len(data) > maxResponse {
 		return errors.New("response too large")
 	}
-	if err := json.Unmarshal(data, dst); err != nil {
+	if err := r.decode(data, dst); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}
 	if e, ok := dst.(apiError); ok {

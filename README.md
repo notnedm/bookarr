@@ -23,6 +23,7 @@ Installs on your phone as an app and plays saved audiobooks offline:
 - Kindle conversion and an in-browser ebook reader with text, font and theme settings
 - Audiobook player with chapters, sleep timer and offline listening (installable app)
 - Discover rows for comics, graphic novels and long-running series
+- Book data from Open Library, Google Books, Audible and Hardcover with tidy genres; Goodreads as an optional fallback
 - Hide books from Discover; sensitive content is hidden there by default
 - Admin uploads of your own files, and deletion of unwanted folders in Library Import
 - Source links and one-step blocklisting from history

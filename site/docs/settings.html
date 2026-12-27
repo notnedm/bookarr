@@ -87,7 +87,11 @@
 <section id="metadata">
 <h2>Metadata</h2>
 <p>Choose the sources for book data.</p>
-<ul><li>Open Library and Google Books are on by default.</li><li>Hardcover needs an API key.</li><li>Audible adds narrators, duration and covers; pick its region.</li><li>Test buttons use the saved settings.</li></ul>
+<ul><li>Open Library and Google Books are on by default.</li><li>Hardcover needs an API key.</li><li>Audible adds narrators, duration and covers; pick its region.</li><li>Goodreads is an optional fallback, off by default.</li><li>Test buttons use the saved settings.</li></ul>
+<p>Genres come from Hardcover first, then Goodreads, Google Books and Open Library, with catalogue labels removed.</p>
+<h3>Goodreads fallback</h3>
+<ol><li>Enter a Goodreads API key. Goodreads stopped issuing new keys in 2020; existing read-only keys still work.</li><li>Turn Goodreads on and save.</li><li>Select <strong>Test</strong>.</li></ol>
+<p>Goodreads only fills gaps, such as series, genres and ratings, on books found through the other providers. It never shows its own search results. It uses a retired API, so it can stop working at any time.</p>
 
 </section>
 
