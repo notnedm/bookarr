@@ -30,7 +30,7 @@ export function GeneralSettingsPage() {
             <TextInput id="appTitle" required disabled={isEnvManaged('appTitle')} value={value.appTitle} onChange={(e) => set({ appTitle: e.target.value })} />
             <EnvHint vars={[envVar('appTitle')]} />
           </SettingsRow>
-          <SettingsRow label="Application URL" description="External address of Bookarr (for reverse proxies and links)." htmlFor="applicationUrl">
+          <SettingsRow label="Application URL" description="External address of Bookarr, used for links, sign-in and Kobo sync." htmlFor="applicationUrl">
             <TextInput id="applicationUrl" type="url" placeholder="https://books.example.com" disabled={isEnvManaged('applicationUrl')} value={value.applicationUrl} onChange={(e) => set({ applicationUrl: e.target.value })} />
             <EnvHint vars={[envVar('applicationUrl')]} />
           </SettingsRow>

@@ -215,7 +215,8 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
 			level := slog.LevelDebug
-			if strings.HasPrefix(path, s.Config.URLBase+"/api/") || strings.HasPrefix(path, s.Config.URLBase+koboPath) {
+			// A Kobo sync makes several requests per book, so only its failures are info.
+			if strings.HasPrefix(path, s.Config.URLBase+"/api/") || rec.status >= 400 && strings.HasPrefix(path, s.Config.URLBase+koboPath) {
 				level = slog.LevelInfo
 			}
 			s.Logger.Log(r.Context(), level, "request",

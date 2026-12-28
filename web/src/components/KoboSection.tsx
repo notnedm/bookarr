@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { DeviceTabletIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { Link } from 'react-router'
 import useSWR from 'swr'
 import { api, errorMessage } from '../api/client'
-import type { KoboDevice, KoboDeviceCreated } from '../api/types'
+import { Permission, type KoboDevice, type KoboDeviceCreated } from '../api/types'
+import { useAuth } from '../auth/AuthProvider'
 import { copyText } from '../lib/copyText'
 import { useAction } from './admin/useAction'
 import { Button } from './ui/Button'
@@ -14,6 +16,7 @@ import { useToast } from './ui/Toast'
 /** The signed-in user's Kobo e-readers. */
 export function KoboSection() {
   const toast = useToast()
+  const { can } = useAuth()
   const { data, error } = useSWR<KoboDevice[]>('kobo/devices')
   const { busy, run } = useAction()
   const [name, setName] = useState('')
@@ -21,6 +24,7 @@ export function KoboSection() {
   const [added, setAdded] = useState<KoboDeviceCreated>()
   const [removing, setRemoving] = useState<KoboDevice>()
   const line = added && `api_endpoint=${added.apiEndpoint}`
+  const address = added?.apiEndpoint.replace(/\/kobo\/[^/]*$/, '')
 
   async function add(event: FormEvent) {
     event.preventDefault()
@@ -60,12 +64,31 @@ export function KoboSection() {
       </form>
       {added && line && (
         <div role="status" className="mt-4 rounded-lg bg-gray-900 p-4 text-sm ring-1 ring-gray-700">
+          <p className="mb-3 text-gray-300">
+            Your Kobo will connect to <strong className="break-all text-white">{address}</strong>, so it must be able to reach that address.
+            {can(Permission.ManageSettings) && (
+              <>
+                {' '}
+                To change it, set the{' '}
+                <Link to="/settings/general" className="text-indigo-400 underline hover:text-indigo-300">
+                  Application URL
+                </Link>{' '}
+                and add the device again.
+              </>
+            )}
+          </p>
+          {address?.startsWith('http://') && (
+            <p className="mb-3 text-amber-300">
+              This address is not encrypted: the secret in the line below can be read on the network. Use HTTPS outside your home network.
+            </p>
+          )}
           <ol className="list-decimal space-y-1 pl-5 text-gray-300">
             <li>
               Connect the Kobo over USB and open <code>.kobo/Kobo/Kobo eReader.conf</code>.
             </li>
             <li>
-              Under <code>[OneStoreServices]</code>, replace the <code>api_endpoint</code> line with the line below.
+              Under <code>[OneStoreServices]</code>, replace the <code>api_endpoint</code> line with the line below. Keep a copy of the old line: the
+              Kobo Store stops working until you put it back.
             </li>
             <li>Eject the Kobo and press Sync.</li>
           </ol>

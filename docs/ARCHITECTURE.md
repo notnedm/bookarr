@@ -780,7 +780,7 @@ A Kobo whose `api_endpoint` is `<base>/kobo/<token>` syncs the library with its 
 
 - **Devices** (`kobo_devices`): `GET /api/v1/kobo/devices` (U) → own `KoboDevice[]`; `POST` (DOWNLOAD) `{name}` (1–64 characters, at most 20 devices; 400 for the API-key system principal) → 201 `KoboDeviceCreated`, whose `apiEndpoint` is shown once (only the token's SHA-256 is stored); `DELETE /api/v1/kobo/devices/{id}` → 204.
 - **Base URL**: `general.applicationUrl`, else the address the browser used when the device was added. The device's `Host` header is not used.
-- **Auth**: `/kobo/` sits outside `/api` and its middleware. The path token is the only credential (never the API key); every request also requires its user to hold DOWNLOAD. Tokens are redacted from logs.
+- **Auth**: `/kobo/` sits outside `/api` and its middleware. The path token is the only credential (never the API key); every request also requires its user to hold DOWNLOAD. Tokens are redacted from logs; successful requests log at debug, failed ones at info.
 - **Endpoints** under `/kobo/{token}`: `GET v1/initialization`, `POST v1/auth/{device,refresh}`, `GET v1/library/sync`, `GET v1/library/{uuid}/metadata`, `DELETE v1/library/{uuid}`, `GET download/{uuid}`, `GET images/{uuid}/…` (cover through the image cache, not resized). `v1/library/{uuid}/state` and every other path answer empty.
 - **Initialization**: the store's full resource list (`internal/api/kobo_resources.json`, from Komga, MIT) with `library_sync` and the cover URLs pointed at Bookarr.
 - **Library**: every ebook with an `epub` file; a `.kepub.epub` is preferred, then the largest. A book's UUID derives from its foreign id.

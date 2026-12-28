@@ -66,6 +66,7 @@
 <li>While redirected, the Kobo cannot use the Kobo Store. Put the old <code>api_endpoint</code> line back to restore it.</li>
 <li>The line contains a secret. Use HTTPS outside your home network, and remove a lost device on your profile page.</li>
 <li>Devices need the Download permission.</li>
+<li>If a sync fails, set <code>BOOKARR__LOG__LEVEL=debug</code> to log every Kobo request. Failed requests are logged at any level up to <code>info</code>.</li>
 </ul>
 </section>
 
