@@ -500,3 +500,18 @@ type Page[T any] struct {
 	Results []T `json:"results"`
 	Total   int `json:"total"`
 }
+
+// KoboDeviceDTO is one Kobo e-reader of the signed-in user.
+type KoboDeviceDTO struct {
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastSyncAt *time.Time `json:"lastSyncAt,omitempty"`
+}
+
+// KoboDeviceCreatedDTO answers POST /kobo/devices. APIEndpoint carries the
+// device's secret token and is not available again.
+type KoboDeviceCreatedDTO struct {
+	KoboDeviceDTO
+	APIEndpoint string `json:"apiEndpoint"`
+}

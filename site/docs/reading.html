@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reading · Bookarr docs</title>
-  <meta name="description" content="Reader, audiobook player, offline listening, hidden books, watchlist and Goodreads or StoryGraph import.">
+  <meta name="description" content="Reader, Kobo sync, audiobook player, offline listening, hidden books, watchlist and Goodreads or StoryGraph import.">
   <meta name="theme-color" content="#101828">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css">
@@ -42,6 +42,30 @@
 <li>The <strong>Aa</strong> menu sets text size, line spacing, font, theme (System by default, following your device's light or dark mode; or Light, Sepia, Dark), page width and margins. PDFs fit to width or page.</li>
 <li>Settings are saved on this device and apply to every book.</li>
 <li>Use ← and → to change chapter.</li>
+</ul>
+</section>
+
+<section id="kobo">
+<h2>Sync a Kobo</h2>
+<p>Add your Kobo on your profile page, and its own <strong>Sync</strong> button then fetches every EPUB in the library over Wi-Fi.</p>
+<ol>
+<li>If your Kobo reaches Bookarr at another address than your browser does, set <strong>Settings → General → Application URL</strong> first.</li>
+<li>Open your profile, enter a name under <strong>Kobo sync</strong> and select <strong>Add device</strong>.</li>
+<li>Connect the Kobo over USB and open <code>.kobo/Kobo/Kobo eReader.conf</code>. The <code>.kobo</code> folder is hidden.</li>
+<li>Under <code>[OneStoreServices]</code>, replace the <code>api_endpoint</code> line with the one Bookarr shows. Keep a copy of the old line.</li>
+<li>Eject the Kobo and select <strong>Sync</strong>.</li>
+</ol>
+<figure>
+<a href="../assets/screenshots/kobo.webp"><img class="shot" src="../assets/screenshots/kobo.webp" width="1280" height="800" loading="lazy" alt="Profile page with the Kobo sync card showing the line to add to the Kobo"></a>
+<figcaption>Kobo sync</figcaption>
+</figure>
+<ul>
+<li>Books without an EPUB are skipped. Books are converted to KEPUB as the Kobo downloads them.</li>
+<li>New and removed books follow at the next sync. A book you delete on the Kobo is not sent again, unless you reset the Kobo.</li>
+<li>Reading progress is not synced.</li>
+<li>While redirected, the Kobo cannot use the Kobo Store. Put the old <code>api_endpoint</code> line back to restore it.</li>
+<li>The line contains a secret. Use HTTPS outside your home network, and remove a lost device on your profile page.</li>
+<li>Devices need the Download permission.</li>
 </ul>
 </section>
 

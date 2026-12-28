@@ -3,6 +3,7 @@ import { Permission } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { HiddenList } from '../components/book/HideMenu'
 import { ChangePasswordSection } from '../components/ChangePasswordSection'
+import { KoboSection } from '../components/KoboSection'
 import { Avatar } from '../components/layout/Avatar'
 import { RequestList } from '../components/requests/RequestList'
 import { Badge } from '../components/ui/Badge'
@@ -31,6 +32,7 @@ export function ProfilePage() {
         </div>
       </section>
       {user.authProvider === 'local' && <ChangePasswordSection />}
+      {can(Permission.Download) && <KoboSection />}
       <h2 className="mb-4 text-xl font-bold text-white">My requests</h2>
       <RequestList filter="all" mine page={page} onPageChange={setPage} />
       <h2 className="mt-8 mb-4 text-xl font-bold text-white">Hidden books</h2>

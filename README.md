@@ -21,6 +21,7 @@ Installs on your phone as an app and plays saved audiobooks offline:
 - Transmission, qBittorrent, SABnzbd and NZBGet, plus manual downloads
 - Series requests, multi-book packs and import review; duplicate series are merged and box sets kept out of them
 - Kindle conversion and an in-browser ebook reader with text, font and theme settings
+- Kobo sync over Wi-Fi: the library appears on your e-reader as KEPUB, no calibre needed
 - Audiobook player with chapters, sleep timer and offline listening (installable app)
 - Discover rows for comics, graphic novels and long-running series
 - Book data from Open Library, Google Books, Audible and Hardcover with tidy genres; Goodreads as an optional fallback
@@ -58,7 +59,7 @@ docker compose up -d
 
 ## Development
 
-Needs Go 1.24+ and Node.js 22.12+. Run `make build`, then `BOOKARR__APP__CONFIGDIR=./config ./bin/bookarr`.
+Needs Go 1.26.10+ and Node.js 22.12+. Run `make build`, then `BOOKARR__APP__CONFIGDIR=./config ./bin/bookarr`.
 
 Issues and pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Checks and code layout are in [AGENTS.md](AGENTS.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 

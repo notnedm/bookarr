@@ -15,8 +15,8 @@ in `web/src/api/types.ts`.
 
 | Topic | Decision |
 |---|---|
-| Backend language | Go 1.24+ (Rust toolchain not available on the build host; Go gives one static, low-memory binary). |
-| Dependencies | stdlib + `modernc.org/sqlite` (pure Go, no cgo). Nothing else without orchestrator approval. |
+| Backend language | Go 1.26.10+ (Rust toolchain not available on the build host; Go gives one static, low-memory binary). |
+| Dependencies | stdlib + `modernc.org/sqlite` (pure Go, no cgo) and `github.com/pgaskin/kepubify/v5` (KEPUB conversion, §22). Nothing else without orchestrator approval. |
 | HTTP | `net/http` ServeMux method+path patterns (`mux.HandleFunc("GET /api/v1/book/{foreignId}", ...)`). |
 | Logging | `log/slog`, JSON or text per config. |
 | Storage | One SQLite file `<dataDir>/bookarr.db`, WAL, `foreign_keys=ON`, `busy_timeout=5000`. Migrations are numbered `.sql` files embedded in `internal/db/migrations/`. |
@@ -773,3 +773,16 @@ Each subsection names its owner slice; workers add detail only inside their own 
 ### 21.3 Settings UI and docs (slice MetadataUI)
 - Settings → Metadata: a Goodreads row (toggle, API key, Test) with the description "Fallback for series and genres. Uses Goodreads' retired API, which can stop working at any time." Types in `web/src/api/types.ts`.
 - Docs: the configuration table gets the three variables; the settings docs describe Goodreads as an optional fallback, the key requirement and the deprecation risk; README provider list and `site/index.html` mention Goodreads where providers are listed. No screenshots change.
+
+## 22. Kobo sync (migration 0013)
+
+A Kobo whose `api_endpoint` is `<base>/kobo/<token>` syncs the library with its own Sync button. Calibre is not involved. The Kobo Store is not forwarded, and reading progress is not synced.
+
+- **Devices** (`kobo_devices`): `GET /api/v1/kobo/devices` (U) → own `KoboDevice[]`; `POST` (DOWNLOAD) `{name}` (1–64 characters, at most 20 devices; 400 for the API-key system principal) → 201 `KoboDeviceCreated`, whose `apiEndpoint` is shown once (only the token's SHA-256 is stored); `DELETE /api/v1/kobo/devices/{id}` → 204.
+- **Base URL**: `general.applicationUrl`, else the address the browser used when the device was added. The device's `Host` header is not used.
+- **Auth**: `/kobo/` sits outside `/api` and its middleware. The path token is the only credential (never the API key); every request also requires its user to hold DOWNLOAD. Tokens are redacted from logs.
+- **Endpoints** under `/kobo/{token}`: `GET v1/initialization`, `POST v1/auth/{device,refresh}`, `GET v1/library/sync`, `GET v1/library/{uuid}/metadata`, `DELETE v1/library/{uuid}`, `GET download/{uuid}`, `GET images/{uuid}/…` (cover through the image cache, not resized). `v1/library/{uuid}/state` and every other path answer empty.
+- **Initialization**: the store's full resource list (`internal/api/kobo_resources.json`, from Komga, MIT) with `library_sync` and the cover URLs pointed at Bookarr.
+- **Library**: every ebook with an `epub` file; a `.kepub.epub` is preferred, then the largest. A book's UUID derives from its foreign id.
+- **Sync**: `kobo_books` records what each device was told. The `x-kobo-synctoken` `bookarr.<n>` acknowledges batch `n`; anything sent in a later batch is sent again, and a request without such a token resets the device's rows. Batches hold 100 books, with `x-kobo-sync: continue` while more remain. Changed files or metadata → `ChangedEntitlement`; gone from the library → `ChangedEntitlement` with `IsRemoved`; deleted on the device → not sent again.
+- **Downloads**: converted to KEPUB per request into a temporary file (at most 2 conversions at once, no cache). They are not written to `download_events`.
