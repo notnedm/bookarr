@@ -69,4 +69,6 @@ AI was used to design and write Bookarr.
 
 ## License
 
-[MIT](LICENSE)
+Bookarr is licensed under [MIT](LICENSE).
+
+The `-calibre` images also contain [calibre](https://calibre-ebook.com) (GPL-3.0) and other Debian packages, unmodified and under their own licenses. Bookarr runs calibre's `ebook-convert` as a separate program. Each package's license is in `/usr/share/doc/<package>/copyright` inside the image, and its source is on [sources.debian.org](https://sources.debian.org/src/calibre/).
