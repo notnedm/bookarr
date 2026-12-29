@@ -15,6 +15,7 @@ import { TextInput, Toggle } from '../../../components/ui/form'
 import { ConfirmDialog } from '../../../components/ui/Modal'
 import { SettingsRow, SettingsSection } from '../../../components/ui/settings'
 import { useToast } from '../../../components/ui/Toast'
+import { copyText } from '../../../lib/copyText'
 
 export function GeneralSettingsPage() {
   const settings = useSettings<GeneralSettings>('settings/general')
@@ -29,7 +30,7 @@ export function GeneralSettingsPage() {
             <TextInput id="appTitle" required disabled={isEnvManaged('appTitle')} value={value.appTitle} onChange={(e) => set({ appTitle: e.target.value })} />
             <EnvHint vars={[envVar('appTitle')]} />
           </SettingsRow>
-          <SettingsRow label="Application URL" description="External address of Bookarr (for reverse proxies and links)." htmlFor="applicationUrl">
+          <SettingsRow label="Application URL" description="External address of Bookarr, used for links, sign-in and Kobo sync." htmlFor="applicationUrl">
             <TextInput id="applicationUrl" type="url" placeholder="https://books.example.com" disabled={isEnvManaged('applicationUrl')} value={value.applicationUrl} onChange={(e) => set({ applicationUrl: e.target.value })} />
             <EnvHint vars={[envVar('applicationUrl')]} />
           </SettingsRow>
@@ -88,11 +89,11 @@ function ApiKey({ envManaged }: { envManaged: boolean }) {
     let value = key
     try {
       value ??= await fetchApiKey()
-      await navigator.clipboard.writeText(value)
+      await copyText(value)
       toast.success('API key copied')
     } catch (e) {
       if (value === undefined) return toast.error(errorMessage(e))
-      // No clipboard over plain HTTP: show the key so it can be selected.
+      // Show the key so it can be selected.
       setKey(value)
       toast.error('Copy failed. Select the key and copy it manually.')
     }

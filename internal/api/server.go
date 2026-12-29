@@ -111,10 +111,15 @@ func (s *Server) Handler() http.Handler {
 	s.routes(mux)
 	api := auth.Middleware(s.Store)(mux)
 	spa := webui.Handler(s.Config.URLBase)
+	kobo := s.koboHandler()
 
 	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 			api.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, koboPath) {
+			kobo.ServeHTTP(w, r)
 			return
 		}
 		spa.ServeHTTP(w, r)
@@ -201,15 +206,17 @@ func (r *recorder) Flush() { _ = http.NewResponseController(r.ResponseWriter).Fl
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 // logRequests logs API requests at info and everything else at debug. Query
-// strings are omitted: they may carry the API key; so are preview tokens.
+// strings are omitted: they may carry the API key; so are preview and device
+// tokens.
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		path := redactPreviewToken(r.URL.Path)
+		path := redactKoboToken(redactPreviewToken(r.URL.Path))
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
 			level := slog.LevelDebug
-			if strings.HasPrefix(path, s.Config.URLBase+"/api/") {
+			// A Kobo sync makes several requests per book, so only its failures are info.
+			if strings.HasPrefix(path, s.Config.URLBase+"/api/") || rec.status >= 400 && strings.HasPrefix(path, s.Config.URLBase+koboPath) {
 				level = slog.LevelInfo
 			}
 			s.Logger.Log(r.Context(), level, "request",
@@ -231,7 +238,7 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 			if v == http.ErrAbortHandler {
 				panic(v)
 			}
-			s.Logger.Error("handler panic", "method", r.Method, "path", r.URL.Path, "panic", v, "stack", string(debug.Stack()))
+			s.Logger.Error("handler panic", "method", r.Method, "path", redactKoboToken(r.URL.Path), "panic", v, "stack", string(debug.Stack()))
 			if rec, ok := w.(*recorder); ok && rec.status != 0 {
 				// The response is already under way: abort the connection.
 				panic(http.ErrAbortHandler)

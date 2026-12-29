@@ -32,6 +32,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	s.registerUploadRoutes(mux)
 	s.registerHiddenRoutes(mux)
 	s.registerHistoryActionRoutes(mux)
+	s.registerKoboDeviceRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")

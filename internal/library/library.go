@@ -55,6 +55,7 @@ type Service struct {
 	// before StartConversions.
 	ConversionConcurrency int
 	convert               converter
+	kepubSlots            chan struct{} // held while converting to KEPUB
 
 	// The number of folders Unmapped last listed, and the state of the
 	// background rescan that keeps it current.
@@ -77,7 +78,8 @@ type Service struct {
 
 // New returns a library service.
 func New(st *store.Store, meta *metadata.Service, logger *slog.Logger) *Service {
-	return &Service{st: st, meta: meta, logger: logger, convert: newConverter()}
+	return &Service{st: st, meta: meta, logger: logger, convert: newConverter(),
+		kepubSlots: make(chan struct{}, maxKepubConversions)}
 }
 
 // AddBook upserts the book and its authors and makes sure it has a media row

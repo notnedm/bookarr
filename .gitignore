@@ -10,6 +10,7 @@ web/dist/
 /config/
 /dist/
 /secrets/
+/tmp/
 .DS_Store
 # Binary artifact
 bookarr

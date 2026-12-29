@@ -644,3 +644,16 @@ export interface DeletedFolderDTO {
   deletedFiles: number
   deletedBytes: number
 }
+
+/** One Kobo e-reader of the signed-in user. */
+export interface KoboDevice {
+  id: number
+  name: string
+  createdAt: string
+  lastSyncAt?: string
+}
+
+/** Answer of POST kobo/devices. apiEndpoint carries the secret token and is not available again. */
+export interface KoboDeviceCreated extends KoboDevice {
+  apiEndpoint: string
+}

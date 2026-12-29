@@ -208,18 +208,23 @@ func (h *oidcHandlers) redirectURL(r *http.Request) (string, error) {
 	if u, err := url.Parse(general.ApplicationURL); err == nil && u.Scheme != "" && u.Host != "" {
 		origin = u.Scheme + "://" + u.Host
 	} else {
-		// A chain of proxies appends to these headers; the first is the client's.
-		forwarded := func(name string) string {
-			v, _, _ := strings.Cut(r.Header.Get(name), ",")
-			return strings.TrimSpace(v)
-		}
-		scheme := "http"
-		if r.TLS != nil || strings.EqualFold(forwarded("X-Forwarded-Proto"), "https") {
-			scheme = "https"
-		}
-		origin = scheme + "://" + cmp.Or(forwarded("X-Forwarded-Host"), r.Host)
+		origin = requestOrigin(r)
 	}
 	return origin + h.s.Config.URLBase + "/api/v1/auth/oidc/callback", nil
+}
+
+// requestOrigin is the scheme and host the client used.
+func requestOrigin(r *http.Request) string {
+	// A chain of proxies appends to these headers; the first is the client's.
+	forwarded := func(name string) string {
+		v, _, _ := strings.Cut(r.Header.Get(name), ",")
+		return strings.TrimSpace(v)
+	}
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(forwarded("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + cmp.Or(forwarded("X-Forwarded-Host"), r.Host)
 }
 
 // safeNext returns next when it is a path within the app, else "/". Browsers
