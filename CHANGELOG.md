@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/notnedm/bookarr/compare/v0.6.0...v0.7.0) (2026-12-29)
+
+
+### Features
+
+* sync ebooks to Kobo e-readers over Wi-Fi ([#13](https://github.com/notnedm/bookarr/issues/13)) ([d80cdab](https://github.com/notnedm/bookarr/commit/d80cdabc4684a20ac8ffbae3b06c732dbf2460fe))
+
 ## [0.6.0](https://github.com/notnedm/bookarr/compare/v0.5.0...v0.6.0) (2026-12-27)
 
 
