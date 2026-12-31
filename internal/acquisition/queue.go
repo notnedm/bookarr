@@ -447,9 +447,9 @@ func (s *Service) markImported(ctx context.Context, c completed) error {
 		return err
 	}
 	if c.row.RemoveOnImport {
-		// A torrent's data may still be seeding; a usenet download's files have
+		// A torrent's data may still be seeding; usenet and IRC downloads have
 		// no further use once imported.
-		deleteData := downloadclient.Protocol(c.row.Kind) == protocolUsenet
+		deleteData := downloadclient.Protocol(c.row.Kind) != protocolTorrent
 		if err := c.client.Remove(ctx, d.ClientItemID, deleteData); err != nil {
 			s.logger.Warn("removing imported download from client", "client", c.row.Name, "release", d.ReleaseTitle, "error", err)
 		}

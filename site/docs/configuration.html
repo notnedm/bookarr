@@ -168,8 +168,8 @@ BOOKARR__OIDC__ADMINGROUPS=bookarr-admins</code></pre></div>
 <caption>Fields of one download client block</caption>
 <thead><tr><th scope="col">Field</th><th scope="col">Default</th><th scope="col">Meaning</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>KIND</code></th><td>unset</td><td><code>transmission</code>, <code>qbittorrent</code>, <code>sabnzbd</code> or <code>nzbget</code>; required</td></tr>
-<tr><th scope="row"><code>HOST</code></th><td>unset</td><td>Host name; required</td></tr>
+<tr><th scope="row"><code>KIND</code></th><td>unset</td><td><code>transmission</code>, <code>qbittorrent</code>, <code>sabnzbd</code>, <code>nzbget</code> or <code>irc</code>; required</td></tr>
+<tr><th scope="row"><code>HOST</code></th><td>unset</td><td>Host name; required except for <code>irc</code></td></tr>
 <tr><th scope="row"><code>PORT</code></th><td>by kind</td><td>9091 Transmission, 8080 qBittorrent and SABnzbd, 6789 NZBGet</td></tr>
 <tr><th scope="row"><code>NAME</code></th><td>by kind</td><td>Display name</td></tr>
 <tr><th scope="row"><code>USETLS</code></th><td><code>false</code></td><td>Connect over HTTPS</td></tr>
@@ -187,7 +187,7 @@ BOOKARR__OIDC__ADMINGROUPS=bookarr-admins</code></pre></div>
 </table>
 </div>
 <details>
-<summary>Examples for all 4 clients</summary>
+<summary>Examples for all 5 clients</summary>
 <div class="code" data-label="download client examples"><pre tabindex="0"><code>BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__KIND=transmission
 BOOKARR__DOWNLOADCLIENTS__TRANSMISSION__HOST=transmission
 BOOKARR__DOWNLOADCLIENTS__QBIT__KIND=qbittorrent
@@ -198,8 +198,12 @@ BOOKARR__DOWNLOADCLIENTS__SABNZBD__APIKEY_FILE=/run/secrets/sabnzbd_apikey
 BOOKARR__DOWNLOADCLIENTS__NZBGET__KIND=nzbget
 BOOKARR__DOWNLOADCLIENTS__NZBGET__HOST=nzbget
 BOOKARR__DOWNLOADCLIENTS__NZBGET__USERNAME=nzbget
-BOOKARR__DOWNLOADCLIENTS__NZBGET__PASSWORD_FILE=/run/secrets/nzbget_password</code></pre></div>
+BOOKARR__DOWNLOADCLIENTS__NZBGET__PASSWORD_FILE=/run/secrets/nzbget_password
+BOOKARR__DOWNLOADCLIENTS__IRC__KIND=irc
+BOOKARR__DOWNLOADCLIENTS__IRC__DOWNLOADDIR=/data/downloads/irc</code></pre></div>
 </details>
+<p><code>KIND=irc</code> is the <a href="settings.html#irc-client">built-in IRC client</a>:</p>
+<ul><li>Set <code>DOWNLOADDIR</code> (required) to an absolute path on Bookarr's own filesystem.</li><li><code>NAME</code> defaults to <code>IRC</code> and <code>REMOVEONIMPORT</code> to <code>true</code>. <code>PRIORITY</code> also applies.</li><li><code>HOST</code>, <code>PORT</code>, <code>USETLS</code>, <code>URLBASE</code>, <code>USERNAME</code>, <code>PASSWORD</code>, <code>APIKEY</code>, <code>LABEL</code>, <code>REMOTEPATH</code> and <code>LOCALPATH</code> are rejected.</li></ul>
 <p>With <code>REMOVEONIMPORT</code>, torrents are removed from the client and their data is kept. SABnzbd removes the history entry and keeps the files.</p>
 </section>
 

@@ -19,6 +19,7 @@ import (
 	"github.com/notnedm/bookarr/internal/downloadclient"
 	"github.com/notnedm/bookarr/internal/events"
 	"github.com/notnedm/bookarr/internal/indexer"
+	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/notify"
@@ -57,6 +58,9 @@ type Service struct {
 	Events *events.Hub
 	// Sender receives failed and blocked downloads; nil sends nothing.
 	Sender notify.Sender
+	// IRC serves IRC indexers and irc download clients; nil makes them fail.
+	// Set it before the service is used.
+	IRC IRC
 
 	eventMu   sync.Mutex
 	published map[int64]published // guarded by eventMu
@@ -162,7 +166,9 @@ func (s *Service) Search(ctx context.Context, mediaID int64) ([]model.ReleaseDTO
 type releaseRules struct {
 	languages  []string // used when a profile names none
 	minSeeders int
-	hasUsenet  bool
+	clients    []store.DownloadClient // in priority order
+	indexers   []store.Indexer        // in priority order
+	byID       map[int64]*store.Indexer
 }
 
 func (s *Service) releaseRules(ctx context.Context) (releaseRules, error) {
@@ -178,10 +184,26 @@ func (s *Service) releaseRules(ctx context.Context) (releaseRules, error) {
 	if err != nil {
 		return releaseRules{}, err
 	}
+	indexers, err := s.st.ListIndexers(ctx)
+	if err != nil {
+		return releaseRules{}, err
+	}
+	byID := make(map[int64]*store.Indexer, len(indexers))
+	for i := range indexers {
+		byID[indexers[i].ID] = &indexers[i]
+	}
 	return releaseRules{
 		languages: general.Languages, minSeeders: settings.MinSeeders,
-		hasUsenet: slices.ContainsFunc(clients, takes(protocolUsenet)),
+		clients: clients, indexers: indexers, byID: byID,
 	}, nil
+}
+
+// priority is the priority of an indexer, lower first.
+func (u releaseRules) priority(indexerID int64) int {
+	if i := u.byID[indexerID]; i != nil {
+		return i.Priority
+	}
+	return 0
 }
 
 func (u releaseRules) profile(mt model.MediaType, p store.QualityProfile) parser.Profile {
@@ -196,14 +218,24 @@ func (u releaseRules) profile(mt model.MediaType, p store.QualityProfile) parser
 // parser cannot know about.
 func (u releaseRules) dto(r model.Release, d parser.Decision, reasons []string) model.ReleaseDTO {
 	rejections := append(append([]string{}, d.Rejections...), reasons...)
-	switch {
-	case r.Protocol == protocolUsenet:
-		if !u.hasUsenet {
-			rejections = append(rejections, noUsenetClient)
+	protocol := releaseProtocol(r)
+	var required int64
+	if i := u.byID[r.IndexerID]; i != nil {
+		required = i.DownloadClientID
+	}
+	if _, reason := pickClient(u.clients, required, protocol); reason != "" {
+		rejections = append(rejections, reason)
+	}
+	switch protocol {
+	case protocolIRC:
+		if reason := archiveRejection(r.Title); reason != "" {
+			rejections = append(rejections, reason)
 		}
-	// The parser already reports torrents without any seeder.
-	case r.Seeders < u.minSeeders && (r.Seeders > 0 || r.Protocol != "torrent"):
-		rejections = append(rejections, fmt.Sprintf("%d seeders is below the minimum of %d", r.Seeders, u.minSeeders))
+	case protocolTorrent:
+		// The parser already reports torrents without any seeder.
+		if r.Seeders < u.minSeeders && (r.Seeders > 0 || r.Protocol != protocolTorrent) {
+			rejections = append(rejections, fmt.Sprintf("%d seeders is below the minimum of %d", r.Seeders, u.minSeeders))
+		}
 	}
 	languages := d.Languages
 	if languages == nil {
@@ -260,7 +292,7 @@ func (s *Service) search(ctx context.Context, t target) ([]model.ReleaseDTO, err
 	if len(t.book.Authors) > 0 {
 		query.Author = t.book.Authors[0].Name
 	}
-	releases, err := s.queryIndexers(ctx, query)
+	releases, err := s.queryIndexers(ctx, rules.indexers, query)
 	if err != nil {
 		return nil, err
 	}
@@ -278,31 +310,46 @@ func (s *Service) search(ctx context.Context, t target) ([]model.ReleaseDTO, err
 		out = append(out, rules.dto(r, parser.Evaluate(profile, ref, r), reasons))
 	}
 	slices.SortStableFunc(out, func(a, b model.ReleaseDTO) int {
-		return cmp.Or(compareAccepted(a, b), cmp.Compare(b.Score, a.Score), cmp.Compare(b.Seeders, a.Seeders))
+		return cmp.Or(compareAccepted(a, b), cmp.Compare(b.Score, a.Score),
+			cmp.Compare(rules.priority(a.IndexerID), rules.priority(b.IndexerID)), cmp.Compare(b.Seeders, a.Seeders))
 	})
 	return out, nil
 }
 
-// queryIndexers runs the queries against all enabled indexers and returns the
-// distinct releases in indexer priority order. It fails only when every search
-// fails.
-func (s *Service) queryIndexers(ctx context.Context, queries ...indexer.SearchQuery) ([]model.Release, error) {
-	all, err := s.st.ListIndexers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	enabled := slices.DeleteFunc(all, func(i store.Indexer) bool { return !i.Enabled })
+// queryIndexers runs the queries against the enabled ones of indexers, which are
+// in priority order, and returns the distinct releases in that order. IRC
+// indexers get only the first query, and only for media their categories cover.
+// It fails only when every search fails.
+func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, queries ...indexer.SearchQuery) ([]model.Release, error) {
 	// The per-indexer context bounds the request, not the client's own timeout.
 	hc := *s.hc
 	hc.Timeout = 0
 
-	results := make([][]model.Release, len(enabled)*len(queries))
+	results := make([][]model.Release, len(indexers)*len(queries))
 	errs := make([]error, len(results))
+	searches := 0
 	slots := make(chan struct{}, indexerConcurrency)
 	var wg sync.WaitGroup
-	for i, row := range enabled {
+	for i, row := range indexers {
+		if !row.Enabled {
+			continue
+		}
 		for j, query := range queries {
 			n := i*len(queries) + j
+			if row.Kind == kindIRC {
+				if j > 0 || !coversMedia(row.Categories, query.MediaType) {
+					continue
+				}
+				searches++
+				// No slot: a slow bot must not hold up the other indexers.
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					results[n], errs[n] = s.searchIRC(ctx, row, query)
+				}()
+				continue
+			}
+			searches++
 			slots <- struct{}{}
 			wg.Add(1)
 			go func() {
@@ -327,7 +374,7 @@ func (s *Service) queryIndexers(ctx context.Context, queries ...indexer.SearchQu
 			s.logger.Warn("indexer search failed", "error", err)
 		}
 	}
-	if failed > 0 && failed == len(errs) {
+	if failed > 0 && failed == searches {
 		return nil, fmt.Errorf("all indexers failed: %w", errors.Join(errs...))
 	}
 
@@ -430,8 +477,8 @@ func takes(protocol string) func(store.DownloadClient) bool {
 	return func(c store.DownloadClient) bool { return c.Enabled && downloadclient.Protocol(c.Kind) == protocol }
 }
 
-// Grab hands a release to the preferred download client of its protocol and
-// tracks it.
+// Grab hands a release to the download client its indexer requires, else the
+// preferred one of its protocol, and tracks it.
 func (s *Service) Grab(ctx context.Context, mediaID int64, r model.Release) (int64, error) {
 	return s.grab(ctx, []int64{mediaID}, false, r)
 }
@@ -443,34 +490,46 @@ func (s *Service) grab(ctx context.Context, mediaIDs []int64, pack bool, r model
 	if err != nil {
 		return 0, err
 	}
-	usenet := r.Protocol == protocolUsenet
-	protocol, url := protocolTorrent, cmp.Or(r.MagnetURL, r.DownloadURL)
-	if usenet {
-		protocol, url = protocolUsenet, r.DownloadURL
+	protocol := releaseProtocol(r)
+	url := cmp.Or(r.MagnetURL, r.DownloadURL)
+	if protocol != protocolTorrent {
+		url = r.DownloadURL // irc: the request line
 	}
 	clients, err := s.st.ListDownloadClients(ctx) // ordered by priority, id
 	if err != nil {
 		return 0, err
 	}
-	i := slices.IndexFunc(clients, takes(protocol))
+	var required int64
+	switch row, err := s.st.GetIndexer(ctx, r.IndexerID); {
+	case err == nil:
+		required = row.DownloadClientID
+	case !errors.Is(err, store.ErrNotFound): // the indexer may be gone since the search
+		return 0, err
+	}
+	i, reason := pickClient(clients, required, protocol)
 	if i < 0 {
-		if usenet {
-			return 0, fmt.Errorf("%w: %s", ErrNoClient, noUsenetClient)
+		if reason == "" {
+			return 0, ErrNoClient
 		}
-		return 0, ErrNoClient
+		return 0, fmt.Errorf("%w: %s", ErrNoClient, reason)
 	}
 	if url == "" {
 		return 0, errors.New("release has no magnet or download URL")
 	}
 	row := clients[i]
 	req := downloadclient.AddRequest{URL: url, DownloadDir: row.DownloadDir}
-	if usenet {
+	switch protocol {
+	case protocolUsenet:
 		// The client gets the file itself: it may not be able to reach the indexer.
 		nzb, err := downloadclient.FetchNZB(ctx, s.hc, url)
 		if err != nil {
 			return 0, fmt.Errorf("%w: %s: %w", ErrClient, row.Name, err)
 		}
 		req = downloadclient.AddRequest{NZB: nzb, Name: r.Title}
+	case protocolIRC:
+		req = downloadclient.AddRequest{IRC: &downloadclient.IRCRequest{
+			IndexerID: r.IndexerID, Bot: r.Bot, Line: url, File: r.Title, Size: r.Size,
+		}}
 	}
 	data := map[string]any{"indexer": r.Indexer, "indexerId": r.IndexerID, "size": r.Size, "client": row.Name}
 	if guid := publicGUID(r); guid != "" {
@@ -553,6 +612,14 @@ func (s *Service) send(ctx context.Context, row store.DownloadClient, req downlo
 }
 
 func (s *Service) client(row store.DownloadClient) (downloadclient.Client, error) {
+	if row.Kind == downloadclient.KindIRC {
+		if s.IRC == nil {
+			return nil, errNoIRC
+		}
+		return s.IRC.Client(irc.ClientConfig{
+			ID: row.ID, Name: row.Name, DownloadDir: row.DownloadDir, Source: IRCSources(s.st),
+		}), nil
+	}
 	return downloadclient.New(downloadclient.Config{
 		ID: row.ID, Name: row.Name, Kind: row.Kind, Host: row.Host, Port: row.Port, UseTLS: row.UseTLS, URLBase: row.URLBase,
 		Username: row.Username, Password: row.Password, APIKey: row.APIKey, Label: cmp.Or(row.Label, downloadclient.DefaultLabel),

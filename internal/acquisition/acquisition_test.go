@@ -17,7 +17,10 @@ import (
 	"time"
 
 	"github.com/notnedm/bookarr/internal/db"
+	"github.com/notnedm/bookarr/internal/downloadclient"
+	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/parser"
 	"github.com/notnedm/bookarr/internal/store"
 )
 
@@ -163,6 +166,205 @@ func TestGrabLabelsDownload(t *testing.T) {
 	}
 	if got := f.status(); got != store.MediaDownloading {
 		t.Errorf("media status = %s", got)
+	}
+}
+
+// fakeIRC answers searches with fixed releases and records what it is asked.
+type fakeIRC struct {
+	mu       sync.Mutex
+	releases []model.Release
+	queries  []string
+	added    []downloadclient.AddRequest
+	config   irc.ClientConfig
+}
+
+func (f *fakeIRC) Search(_ context.Context, src irc.Source, query string) ([]model.Release, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queries = append(f.queries, query)
+	out := slices.Clone(f.releases)
+	for i := range out {
+		out[i].IndexerID, out[i].Indexer = src.IndexerID, src.Name
+	}
+	return out, nil
+}
+
+func (f *fakeIRC) Client(cfg irc.ClientConfig) downloadclient.Client {
+	f.config = cfg
+	return fakeDCC{irc: f}
+}
+
+type fakeDCC struct {
+	downloadclient.Client
+	irc *fakeIRC
+}
+
+func (c fakeDCC) Add(_ context.Context, req downloadclient.AddRequest) (string, error) {
+	c.irc.added = append(c.irc.added, req)
+	return "0123456789abcdef", nil
+}
+
+func ircRelease(guid, title string) model.Release {
+	return model.Release{
+		GUID: guid, Title: title, Protocol: "irc", Size: 2 << 20, Bot: "Bot", DownloadURL: "!Bot " + title,
+	}
+}
+
+func (f *fixture) indexer(row store.Indexer) store.Indexer {
+	f.t.Helper()
+	row.Enabled = true
+	f.must(f.st.CreateIndexer(f.ctx, &row))
+	return row
+}
+
+func (f *fixture) ircIndexer(name string, priority int) store.Indexer {
+	f.t.Helper()
+	return f.indexer(store.Indexer{Name: name, Kind: "irc", Priority: priority, Categories: []int{7000, 7020},
+		IRC: &model.IRCSource{Server: "irc.example.net", Channel: "#books"}})
+}
+
+func (f *fixture) client(row store.DownloadClient) store.DownloadClient {
+	f.t.Helper()
+	f.must(f.st.CreateDownloadClient(f.ctx, &row))
+	return row
+}
+
+func rejections(releases []model.ReleaseDTO, guid string) []string {
+	for _, r := range releases {
+		if r.GUID == guid {
+			return r.Rejections
+		}
+	}
+	return []string{"release " + guid + " not found"}
+}
+
+func TestIRCSearchAndGrab(t *testing.T) {
+	f := newFixture(t)
+	bot := &fakeIRC{releases: []model.Release{
+		ircRelease("irc:epub", "Andy Weir - Project Hail Mary.epub"),
+		ircRelease("irc:rar", "Andy Weir - Project Hail Mary.epub.rar"),
+	}}
+	f.s.IRC = bot
+	source := f.ircIndexer("channel", 1)
+	// Not searched for ebooks.
+	f.indexer(store.Indexer{Name: "audio only", Kind: "irc", Categories: []int{3030}})
+
+	got, err := f.s.Search(f.ctx, f.media.ID)
+	f.must(err)
+	if want := []string{"Project Hail Mary Andy Weir"}; !slices.Equal(bot.queries, want) {
+		t.Fatalf("queries = %q", bot.queries)
+	}
+	if r := rejections(got, "irc:epub"); !slices.Equal(r, []string{"No IRC download client configured"}) {
+		t.Errorf("without a client: %q", r)
+	}
+	if r := rejections(got, "irc:rar"); !slices.Contains(r, "RAR archives can't be unpacked") {
+		t.Errorf("archive: %q", r)
+	}
+
+	client := f.client(store.DownloadClient{Name: "dcc", Kind: "irc", DownloadDir: "/data/irc", Enabled: true})
+	got, err = f.s.Search(f.ctx, f.media.ID)
+	f.must(err)
+	if r := rejections(got, "irc:epub"); len(r) != 0 {
+		t.Fatalf("with a client: %q", r)
+	}
+	for _, r := range got {
+		if r.DownloadURL != "" {
+			t.Errorf("request line exposed: %q", r.DownloadURL)
+		}
+	}
+
+	id, err := f.s.GrabCached(f.ctx, f.media.ID, source.ID, "irc:epub")
+	f.must(err)
+	want := downloadclient.IRCRequest{IndexerID: source.ID, Bot: "Bot", Line: "!Bot Andy Weir - Project Hail Mary.epub",
+		File: "Andy Weir - Project Hail Mary.epub", Size: 2 << 20}
+	if len(bot.added) != 1 || bot.added[0].IRC == nil || *bot.added[0].IRC != want {
+		t.Fatalf("added = %+v", bot.added)
+	}
+	d, err := f.st.GetDownload(f.ctx, id)
+	f.must(err)
+	if d.Protocol != "irc" || d.DownloadClientID != client.ID || d.ClientItemID != "0123456789abcdef" {
+		t.Errorf("download = %+v", d)
+	}
+	if bot.config.ID != client.ID || bot.config.DownloadDir != "/data/irc" {
+		t.Errorf("client config = %+v", bot.config)
+	}
+	src, err := bot.config.Source(f.ctx, source.ID)
+	f.must(err)
+	if src.Name != "channel" || src.Channel != "#books" {
+		t.Errorf("source = %+v", src)
+	}
+
+	// A magnet added by hand never goes to the IRC client.
+	_, err = f.s.AddManual(f.ctx, f.media.ID, ManualDownload{Magnet: "magnet:?xt=urn:btih:" + hash})
+	if !errors.Is(err, ErrNoClient) {
+		t.Errorf("manual magnet: %v", err)
+	}
+}
+
+func TestIndexerPriorityBreaksScoreTies(t *testing.T) {
+	f := newFixture(t)
+	low, high := f.ircIndexer("low", 20), f.ircIndexer("high", 5)
+	f.s.IRC = prioritySearch{&fakeIRC{}}
+	got, err := f.s.Search(f.ctx, f.media.ID)
+	f.must(err)
+	var order []int64
+	for _, r := range got {
+		order = append(order, r.IndexerID)
+	}
+	if want := []int64{high.ID, low.ID}; !slices.Equal(order, want) {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+}
+
+// prioritySearch lists a different, equally good file on every indexer.
+type prioritySearch struct{ *fakeIRC }
+
+func (prioritySearch) Search(_ context.Context, src irc.Source, _ string) ([]model.Release, error) {
+	r := ircRelease("irc:"+src.Name, "Andy Weir - Project Hail Mary.epub")
+	r.IndexerID, r.Size = src.IndexerID, r.Size+src.IndexerID
+	return []model.Release{r}, nil
+}
+
+func TestRequiredClient(t *testing.T) {
+	f := newFixture(t)
+	preferred := f.transmission(store.DownloadClient{Priority: 1})
+	other := f.client(store.DownloadClient{Name: "nzb", Kind: "sabnzbd", Enabled: true})
+	off := f.client(store.DownloadClient{Name: "off", Kind: "transmission"})
+	release := model.Release{GUID: "g", Title: "Release", Protocol: "torrent", MagnetURL: "magnet:?xt=urn:btih:" + hash}
+
+	for _, tc := range []struct {
+		client int64
+		want   string
+	}{
+		{off.ID, "Needs download client off, which is disabled"},
+		{other.ID, "Needs download client nzb, which downloads usenet"},
+	} {
+		row := f.indexer(store.Indexer{Name: tc.want, Kind: "torznab", DownloadClientID: tc.client})
+		release.IndexerID = row.ID
+		_, err := f.s.Grab(f.ctx, f.media.ID, release)
+		if !errors.Is(err, ErrNoClient) || !strings.HasSuffix(err.Error(), ": "+tc.want) {
+			t.Errorf("Grab = %v, want %q", err, tc.want)
+		}
+		rules, err := f.s.releaseRules(f.ctx)
+		f.must(err)
+		if dto := rules.dto(release, parser.Decision{}, nil); !slices.Contains(dto.Rejections, tc.want) {
+			t.Errorf("rejections = %q, want %q", dto.Rejections, tc.want)
+		}
+	}
+	if len(preferred.added) != 0 {
+		t.Fatal("a release went to a client its indexer does not allow")
+	}
+
+	// The required client wins over a preferred one.
+	required := f.transmission(store.DownloadClient{Priority: 50})
+	clients, err := f.st.ListDownloadClients(f.ctx)
+	f.must(err)
+	row := f.indexer(store.Indexer{Name: "pinned", Kind: "torznab", DownloadClientID: clients[len(clients)-1].ID})
+	release.IndexerID = row.ID
+	_, err = f.s.Grab(f.ctx, f.media.ID, release)
+	f.must(err)
+	if len(required.added) != 1 || len(preferred.added) != 0 {
+		t.Errorf("required got %d, preferred %d", len(required.added), len(preferred.added))
 	}
 }
 

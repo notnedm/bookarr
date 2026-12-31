@@ -3,13 +3,14 @@ import { useState, type DragEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, apiUrl, errorMessage } from '../../api/client'
 import { revalidateAll, useDownloadClients } from '../../api/hooks'
-import { isUsenetKind, MEDIA_LABELS, Permission, type MediaType, type Protocol } from '../../api/types'
+import { MEDIA_LABELS, Permission, type MediaType, type Protocol } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { Button, type ButtonSize } from '../ui/Button'
 import { Select, TextInput } from '../ui/form'
 import { formatBytes } from '../ui/format'
 import { Modal } from '../ui/Modal'
 import { useToast } from '../ui/Toast'
+import { clientProtocol } from './clientProtocol'
 import { Field } from './Field'
 
 interface AddDownloadButtonProps {
@@ -65,7 +66,7 @@ function AddDownloadForm({ path, onClose }: { path: string; onClose: () => void 
   // Clients are settings; without that permission the preferred client is used.
   const clients = useDownloadClients(can(Permission.ManageSettings)).data
   const protocol = detectProtocol(link, file)
-  const choices = clients?.filter((c) => c.enabled && (!protocol || (isUsenetKind(c.kind) ? 'usenet' : 'torrent') === protocol))
+  const choices = clients?.filter((c) => c.enabled && c.kind !== 'irc' && (!protocol || clientProtocol(c.kind) === protocol))
   // A choice the input has since ruled out falls back to automatic.
   const selected = choices?.some((c) => c.id === clientId) ? clientId : 0
 

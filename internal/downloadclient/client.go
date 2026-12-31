@@ -25,22 +25,28 @@ const (
 	KindQBittorrent  = "qbittorrent"
 	KindSABnzbd      = "sabnzbd"
 	KindNZBGet       = "nzbget"
+	// KindIRC is Bookarr's built-in DCC receiver (internal/irc). New does not
+	// build it; irc.Manager.Client does.
+	KindIRC = "irc"
 )
 
 // Download protocols returned by Protocol.
 const (
 	protocolTorrent = "torrent"
 	protocolUsenet  = "usenet"
+	protocolIRC     = "irc"
 )
 
-// Protocol returns the protocol a client kind downloads, "torrent" or
-// "usenet", and "" for an unknown kind.
+// Protocol returns the protocol a client kind downloads, "torrent", "usenet"
+// or "irc", and "" for an unknown kind.
 func Protocol(kind string) string {
 	switch kind {
 	case KindTransmission, KindQBittorrent:
 		return protocolTorrent
 	case KindSABnzbd, KindNZBGet:
 		return protocolUsenet
+	case KindIRC:
+		return protocolIRC
 	}
 	return ""
 }
@@ -69,7 +75,7 @@ var ErrNotFound = errors.New("downloadclient: download not found")
 type Config struct {
 	ID          int64
 	Name        string
-	Kind        string // "transmission", "qbittorrent", "sabnzbd" or "nzbget"
+	Kind        string // "transmission", "qbittorrent", "sabnzbd", "nzbget" or "irc"
 	Host        string
 	Port        int
 	UseTLS      bool
@@ -82,7 +88,7 @@ type Config struct {
 }
 
 // AddRequest is a new download. Torrent clients take TorrentFile, which has
-// precedence, or URL; usenet clients take NZB.
+// precedence, or URL; usenet clients take NZB; the IRC client takes IRC.
 type AddRequest struct {
 	URL         string // magnet or http(s) .torrent
 	TorrentFile []byte
@@ -90,6 +96,16 @@ type AddRequest struct {
 	Name        string // usenet job name
 	DownloadDir string // overrides Config.DownloadDir; usenet clients ignore both
 	Paused      bool
+	IRC         *IRCRequest
+}
+
+// IRCRequest is a file to ask an IRC bot for (§23).
+type IRCRequest struct {
+	IndexerID int64  // the IRC indexer whose channel listed the file
+	Bot       string // nick that serves the file
+	Line      string // the request line, "!Bot file name.epub"
+	File      string // expected file name
+	Size      int64  // expected size; 0 when unknown
 }
 
 // Item is one download as reported by the client.
@@ -123,6 +139,9 @@ type Client interface {
 
 // New returns a client for cfg.Kind. A nil hc uses a client with a timeout.
 func New(cfg Config, hc *http.Client) (Client, error) {
+	if cfg.Kind == KindIRC {
+		return nil, errors.New("downloadclient: the irc client is built in; use irc.Manager.Client")
+	}
 	cfg.Host = strings.Trim(strings.TrimSpace(cfg.Host), "[]")
 	if cfg.Host == "" {
 		return nil, errors.New("downloadclient: host is required")

@@ -2,14 +2,18 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/notnedm/bookarr/internal/acquisition"
 	"github.com/notnedm/bookarr/internal/downloadclient"
 	"github.com/notnedm/bookarr/internal/indexer"
+	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/parser"
 	"github.com/notnedm/bookarr/internal/store"
@@ -39,20 +43,31 @@ type indexerDTO struct {
 	Priority   int    `json:"priority"`
 	ManagedBy  string `json:"managedBy"`  // read-only, "" or "prowlarr"
 	ProwlarrID int64  `json:"prowlarrId"` // read-only
+	// DownloadClientID is the client the indexer's releases must use; 0 = any.
+	DownloadClientID int64            `json:"downloadClientId"`
+	IRC              *model.IRCSource `json:"irc,omitempty"` // kind irc only
 }
 
 func toIndexerDTO(i store.Indexer) indexerDTO {
 	if i.Categories == nil {
 		i.Categories = []int{}
 	}
+	var src *model.IRCSource
+	if i.IRC != nil {
+		masked := *i.IRC
+		masked.Password, masked.ServerPassword = maskSecret(masked.Password), maskSecret(masked.ServerPassword)
+		masked.ChannelKey = maskSecret(masked.ChannelKey)
+		src = &masked
+	}
 	return indexerDTO{i.ID, i.Name, i.Kind, i.BaseURL, maskSecret(i.APIKey), i.Categories, i.Enabled, i.Priority,
-		i.ManagedBy, i.ProwlarrID}
+		i.ManagedBy, i.ProwlarrID, i.DownloadClientID, src}
 }
 
 func (d indexerDTO) row(apiKey string) store.Indexer {
 	return store.Indexer{
 		ID: d.ID, Name: strings.TrimSpace(d.Name), Kind: d.Kind, BaseURL: strings.TrimSpace(d.BaseURL),
 		APIKey: apiKey, Categories: d.Categories, Enabled: d.Enabled, Priority: d.Priority,
+		DownloadClientID: d.DownloadClientID, IRC: d.IRC,
 	}
 }
 
@@ -60,8 +75,10 @@ func checkIndexer(i store.Indexer) string {
 	switch {
 	case i.Name == "":
 		return "name is required"
+	case i.Kind == kindIRC:
+		return checkIRC(i.IRC)
 	case i.Kind != "prowlarr" && i.Kind != "torznab" && i.Kind != "newznab":
-		return "kind must be prowlarr, torznab or newznab"
+		return "kind must be prowlarr, torznab, newznab or irc"
 	case i.APIKey == secretMask:
 		return "enter the API key"
 	}
@@ -87,8 +104,12 @@ func (s *Server) handleCreateIndexer(w http.ResponseWriter, r *http.Request) {
 	}
 	row := d.row(d.APIKey)
 	row.ID = 0
+	prepareIndexer(&row, nil)
 	if msg := checkIndexer(row); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	if !s.checkIndexerClient(w, r, row) {
 		return
 	}
 	if err := s.Store.CreateIndexer(r.Context(), &row); err != nil {
@@ -122,10 +143,21 @@ func (s *Server) handleUpdateIndexer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row = *old
-		row.Enabled, row.Priority = d.Enabled, d.Priority
-	} else if msg := checkIndexer(row); msg != "" {
-		writeError(w, http.StatusBadRequest, msg)
-		return
+		row.Enabled, row.Priority, row.DownloadClientID = d.Enabled, d.Priority, d.DownloadClientID
+		// A sync may have changed the kind under a chosen client; only a new
+		// choice is checked, so the indexer can still be switched off.
+		if row.DownloadClientID != old.DownloadClientID && !s.checkIndexerClient(w, r, row) {
+			return
+		}
+	} else {
+		prepareIndexer(&row, old)
+		if msg := checkIndexer(row); msg != "" {
+			writeError(w, http.StatusBadRequest, msg)
+			return
+		}
+		if !s.checkIndexerClient(w, r, row) {
+			return
+		}
 	}
 	s.respond(w, r, toIndexerDTO(row), s.Store.UpdateIndexer(r.Context(), &row))
 }
@@ -154,6 +186,10 @@ func (s *Server) handleDeleteIndexer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleTestIndexer(w http.ResponseWriter, r *http.Request) {
 	var d indexerDTO
 	if !readBody(w, r, &d) {
+		return
+	}
+	if d.Kind == kindIRC {
+		s.testIRCIndexer(w, r, d)
 		return
 	}
 	if d.APIKey == secretMask && d.ID != 0 {
@@ -210,6 +246,17 @@ func (d clientDTO) row(password, apiKey string) store.DownloadClient {
 	if label == "" {
 		label = "bookarr"
 	}
+	if d.Kind == downloadclient.KindIRC {
+		// Built in: there is no server to reach.
+		dir := strings.TrimSpace(d.DownloadDir)
+		if dir != "" {
+			dir = filepath.Clean(dir)
+		}
+		return store.DownloadClient{
+			ID: d.ID, Name: strings.TrimSpace(d.Name), Kind: d.Kind, Label: downloadclient.DefaultLabel, DownloadDir: dir,
+			Enabled: d.Enabled, Priority: d.Priority, RemoveOnImport: d.RemoveOnImport,
+		}
+	}
 	return store.DownloadClient{
 		ID: d.ID, Name: strings.TrimSpace(d.Name), Kind: d.Kind, Host: strings.TrimSpace(d.Host), Port: d.Port,
 		UseTLS: d.UseTLS, URLBase: d.URLBase, Username: d.Username, Password: password, APIKey: apiKey, Label: label,
@@ -219,6 +266,17 @@ func (d clientDTO) row(password, apiKey string) store.DownloadClient {
 }
 
 func (s *Server) newDownloadClient(c store.DownloadClient) (downloadclient.Client, error) {
+	if c.Kind == downloadclient.KindIRC {
+		switch {
+		case !filepath.IsAbs(c.DownloadDir):
+			return nil, errors.New("downloadDir must be an absolute path")
+		case s.IRC == nil:
+			return nil, errNoIRC
+		}
+		return s.IRC.Client(irc.ClientConfig{
+			ID: c.ID, Name: c.Name, DownloadDir: c.DownloadDir, Source: acquisition.IRCSources(s.Store),
+		}), nil
+	}
 	return downloadclient.New(downloadclient.Config{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, Host: c.Host, Port: c.Port, UseTLS: c.UseTLS, URLBase: c.URLBase,
 		Username: c.Username, Password: c.Password, APIKey: c.APIKey, Label: c.Label, DownloadDir: c.DownloadDir,
@@ -230,6 +288,7 @@ func (s *Server) checkClient(c store.DownloadClient) string {
 	switch {
 	case c.Name == "":
 		return "name is required"
+	case c.Kind == downloadclient.KindIRC: // no port or credentials
 	case c.Port < 1 || c.Port > 65535:
 		return "port must be 1-65535"
 	case c.Password == secretMask:

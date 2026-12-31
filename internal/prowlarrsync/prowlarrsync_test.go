@@ -197,6 +197,41 @@ func TestSync(t *testing.T) {
 	}
 }
 
+func TestSyncKeepsRequiredClient(t *testing.T) {
+	prowlarr := newFakeProwlarr(t)
+	s, st := newService(t, config(prowlarr.URL))
+	ctx := context.Background()
+	if _, err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	client := store.DownloadClient{Name: "tr", Kind: "transmission"}
+	if err := st.CreateDownloadClient(ctx, &client); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := st.ListIndexers(ctx)
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("indexers = %v, %v", rows, err)
+	}
+	row := rows[0]
+	row.DownloadClientID = client.ID
+	if err := st.UpdateIndexer(ctx, &row); err != nil {
+		t.Fatal(err)
+	}
+	// A new API key makes the sync rewrite every managed row.
+	stale := row
+	stale.APIKey = "old"
+	if err := st.UpdateIndexer(ctx, &stale); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.Sync(ctx); err != nil || res.Updated != 1 {
+		t.Fatalf("sync = %+v, %v", res, err)
+	}
+	got, err := st.GetIndexer(ctx, row.ID)
+	if err != nil || got.DownloadClientID != client.ID || got.APIKey != testKey {
+		t.Fatalf("indexer = %+v, %v", got, err)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	ctx := context.Background()
 	f := newFakeProwlarr(t)
