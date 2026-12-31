@@ -126,7 +126,11 @@ export function IndexersPage() {
             <PriorityField value={value.priority} onChange={(priority) => set({ priority })} />
             <DownloadClientField indexer={value} onChange={(downloadClientId) => set({ downloadClientId })} />
             <div className="sm:col-span-2">
-              <Categories value={value.categories ?? []} onChange={(categories) => set({ categories })} />
+              {value.kind === 'irc' ? (
+                <IRCMedia value={value.categories ?? []} onChange={(categories) => set({ categories })} />
+              ) : (
+                <Categories value={value.categories ?? []} onChange={(categories) => set({ categories })} />
+              )}
             </div>
             <Checkbox label="Enabled" checked={value.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
           </>
@@ -225,6 +229,34 @@ function PriorityField({ value, onChange }: { value: number; onChange: (value: n
     <Field label="Priority" hint="Lower is preferred.">
       <TextInput type="number" min={1} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </Field>
+  )
+}
+
+/** What an IRC channel is searched for. It is stored as categories, which the bot never sees. */
+function IRCMedia({ value, onChange }: { value: number[]; onChange: (value: number[]) => void }) {
+  const isEbook = (category: number) => category >= 7000 && category < 8000
+  const ebooks = value.some(isEbook)
+  const audiobooks = value.includes(3030)
+  // At least one: the server reads no categories as ebooks.
+  const none = !ebooks && !audiobooks
+  return (
+    <fieldset>
+      <legend className="mb-1 font-medium text-gray-200">Search for</legend>
+      <div className="flex flex-wrap gap-6">
+        <Checkbox
+          label="Ebooks"
+          required={none}
+          checked={ebooks}
+          onChange={(e) => onChange(e.target.checked ? [...value, 7000, 7020] : value.filter((c) => !isEbook(c)))}
+        />
+        <Checkbox
+          label="Audiobooks"
+          required={none}
+          checked={audiobooks}
+          onChange={(e) => onChange(e.target.checked ? [...value, 3030] : value.filter((c) => c !== 3030))}
+        />
+      </div>
+    </fieldset>
   )
 }
 

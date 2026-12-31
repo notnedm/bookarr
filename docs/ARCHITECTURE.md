@@ -836,6 +836,6 @@ func (m *Manager) Client(cfg ClientConfig) downloadclient.Client
 
 ### 23.5 UI
 
-- Indexers: type "IRC" shows Server, Port, TLS, Nick, Authentication (None / NickServ / SASL; account, password), Server password, Channel, Channel key, Search bot, Search delay, plus Priority, Categories and Enabled. Every indexer, Prowlarr ones included, has "Download client: Any" or a compatible client. The list summary of an IRC indexer is `server · #channel`.
+- Indexers: type "IRC" shows Server, Port, TLS, Nick, Authentication (None / NickServ / SASL; account, password), Server password, Channel, Channel key, Search bot, Search delay, plus Priority, "Search for" (Ebooks / Audiobooks checkboxes, at least one, stored as categories 7000+7020 and 3030; no category field) and Enabled. Every indexer, Prowlarr ones included, has "Download client: Any" or a compatible client. The list summary of an IRC indexer is `server · #channel`.
 - Download clients: type "IRC (built-in)" shows Name, Download folder, Priority, Remove on import (default on) and Enabled.
 - Interactive search and queue show an "IRC" protocol pill; IRC releases show the bot; a queued IRC download shows its `message` in grey, not as an error. A required client that is incompatible or deleted stays selected and labelled so.
