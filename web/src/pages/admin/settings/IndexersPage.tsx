@@ -23,9 +23,12 @@ const NEW_INDEXER: Indexer = {
   downloadClientId: 0,
 }
 
+/** The conventional ports, matching the server's defaults. */
+const IRC_PORT = { tls: 6697, plain: 6667 }
+
 const NEW_IRC: IRCSource = {
   server: '',
-  port: 6697,
+  port: IRC_PORT.tls,
   tls: true,
   nick: '',
   auth: 'none',
@@ -79,7 +82,7 @@ export function IndexersPage() {
         error={error}
         empty={NEW_INDEXER}
         summary={(indexer) => (indexer.irc ? `${indexer.irc.server} · ${indexer.irc.channel}` : indexer.baseUrl)}
-        protocol={(indexer) => (indexer.kind === 'irc' ? 'irc' : indexer.kind === 'newznab' ? 'usenet' : 'torrent')}
+        protocol={(indexer) => CLIENT_PROTOCOLS[indexer.kind][0]}
         managed={(indexer) =>
           indexer.managedBy === 'prowlarr'
             ? {
@@ -150,7 +153,8 @@ function IRCFields({ value, isNew, onChange }: { value: IRCSource; isNew: boolea
         onChange={(e) => {
           const tls = e.target.checked
           // Follow the conventional port unless another one was entered.
-          set({ tls, port: value.port === (value.tls ? 6697 : 6667) ? (tls ? 6697 : 6667) : value.port })
+          const [previous, next] = tls ? [IRC_PORT.plain, IRC_PORT.tls] : [IRC_PORT.tls, IRC_PORT.plain]
+          set({ tls, port: value.port === previous ? next : value.port })
         }}
       />
       <Field label="Nick" hint={isNew ? 'Empty picks a random one.' : undefined}>
@@ -195,18 +199,22 @@ function IRCFields({ value, isNew, onChange }: { value: IRCSource; isNew: boolea
 function DownloadClientField({ indexer, onChange }: { indexer: Indexer; onChange: (id: number) => void }) {
   const clients = useDownloadClients().data
   const protocols = CLIENT_PROTOCOLS[indexer.kind]
+  const required = indexer.downloadClientId
+  // A required client stays listed when it cannot take these releases or is gone, so it never reads as "Any".
+  const deleted = required !== 0 && clients !== undefined && !clients.some((client) => client.id === required)
   return (
     <Field label="Download client" hint="Releases from this indexer are sent to it.">
       <Select className="w-full" value={indexer.downloadClientId} onChange={(e) => onChange(Number(e.target.value))}>
         <option value={0}>Any</option>
         {clients
-          ?.filter((client) => protocols.includes(clientProtocol(client.kind)))
+          ?.filter((client) => client.id === required || protocols.includes(clientProtocol(client.kind)))
           .map((client) => (
             <option key={client.id} value={client.id}>
               {client.name}
-              {!client.enabled && ' (disabled)'}
+              {!protocols.includes(clientProtocol(client.kind)) ? ' (incompatible)' : !client.enabled && ' (disabled)'}
             </option>
           ))}
+        {deleted && <option value={required}>Deleted client</option>}
       </Select>
     </Field>
   )

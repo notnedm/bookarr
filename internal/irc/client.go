@@ -312,7 +312,7 @@ func (d *download) item(id string) downloadclient.Item {
 	item := downloadclient.Item{ID: id, Name: d.st.File, Size: d.st.Size, SavePath: d.dir}
 	switch d.st.Status {
 	case stateRequested:
-		item.Status, item.Error = "queued", d.st.Message
+		item.Status, item.Message = "queued", d.st.Message
 	case stateDownloading:
 		item.Status = "downloading"
 		got := d.received.Load()

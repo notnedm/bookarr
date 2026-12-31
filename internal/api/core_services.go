@@ -13,7 +13,6 @@ import (
 	"github.com/notnedm/bookarr/internal/acquisition"
 	"github.com/notnedm/bookarr/internal/downloadclient"
 	"github.com/notnedm/bookarr/internal/indexer"
-	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/parser"
 	"github.com/notnedm/bookarr/internal/store"
@@ -75,7 +74,7 @@ func checkIndexer(i store.Indexer) string {
 	switch {
 	case i.Name == "":
 		return "name is required"
-	case i.Kind == kindIRC:
+	case i.Kind == acquisition.KindIRC:
 		return checkIRC(i.IRC)
 	case i.Kind != "prowlarr" && i.Kind != "torznab" && i.Kind != "newznab":
 		return "kind must be prowlarr, torznab, newznab or irc"
@@ -188,7 +187,7 @@ func (s *Server) handleTestIndexer(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &d) {
 		return
 	}
-	if d.Kind == kindIRC {
+	if d.Kind == acquisition.KindIRC {
 		s.testIRCIndexer(w, r, d)
 		return
 	}
@@ -267,15 +266,10 @@ func (d clientDTO) row(password, apiKey string) store.DownloadClient {
 
 func (s *Server) newDownloadClient(c store.DownloadClient) (downloadclient.Client, error) {
 	if c.Kind == downloadclient.KindIRC {
-		switch {
-		case !filepath.IsAbs(c.DownloadDir):
+		if !filepath.IsAbs(c.DownloadDir) {
 			return nil, errors.New("downloadDir must be an absolute path")
-		case s.IRC == nil:
-			return nil, errNoIRC
 		}
-		return s.IRC.Client(irc.ClientConfig{
-			ID: c.ID, Name: c.Name, DownloadDir: c.DownloadDir, Source: acquisition.IRCSources(s.Store),
-		}), nil
+		return acquisition.NewIRCClient(s.IRC, s.Store, c)
 	}
 	return downloadclient.New(downloadclient.Config{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, Host: c.Host, Port: c.Port, UseTLS: c.UseTLS, URLBase: c.URLBase,

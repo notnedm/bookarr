@@ -285,7 +285,7 @@ func TestIRCSearchAndGrab(t *testing.T) {
 	if d.Protocol != "irc" || d.DownloadClientID != client.ID || d.ClientItemID != "0123456789abcdef" {
 		t.Errorf("download = %+v", d)
 	}
-	if bot.config.ID != client.ID || bot.config.DownloadDir != "/data/irc" {
+	if bot.config.DownloadDir != "/data/irc" {
 		t.Errorf("client config = %+v", bot.config)
 	}
 	src, err := bot.config.Source(f.ctx, source.ID)
@@ -313,6 +313,27 @@ func TestIndexerPriorityBreaksScoreTies(t *testing.T) {
 	}
 	if want := []int64{high.ID, low.ID}; !slices.Equal(order, want) {
 		t.Fatalf("order = %v, want %v", order, want)
+	}
+}
+
+// Each bot's copy of a file stays listed, and blocklisting one leaves the others.
+func TestIRCBotsAreSeparateSources(t *testing.T) {
+	f := newFixture(t)
+	a := ircRelease("irc:a", "Andy Weir - Project Hail Mary.epub")
+	b := ircRelease("irc:b", a.Title)
+	b.Bot = "Other"
+	f.s.IRC = &fakeIRC{releases: []model.Release{a, b}}
+	f.ircIndexer("channel", 1)
+	f.client(store.DownloadClient{Name: "dcc", Kind: "irc", DownloadDir: "/data/irc", Enabled: true})
+	f.must(f.st.AddBlocklist(f.ctx, &store.BlocklistEntry{MediaID: f.media.ID, GUID: a.GUID, SourceTitle: a.Title}))
+
+	got, err := f.s.Search(f.ctx, f.media.ID)
+	f.must(err)
+	if r := rejections(got, "irc:a"); !slices.Equal(r, []string{"Release is blocklisted"}) {
+		t.Errorf("blocklisted bot: %q", r)
+	}
+	if r := rejections(got, "irc:b"); len(r) != 0 {
+		t.Errorf("other bot: %q", r)
 	}
 }
 
@@ -355,11 +376,23 @@ func TestRequiredClient(t *testing.T) {
 		t.Fatal("a release went to a client its indexer does not allow")
 	}
 
+	// Deleting the required client does not free the releases for any other.
+	f.must(f.st.DeleteDownloadClient(f.ctx, other.ID))
+	row := f.indexer(store.Indexer{Name: "orphaned", Kind: "torznab", DownloadClientID: other.ID})
+	f.must(f.st.DeleteDownloadClient(f.ctx, off.ID))
+	stored, err := f.st.GetIndexer(f.ctx, row.ID)
+	f.must(err)
+	release.IndexerID = row.ID
+	_, err = f.s.Grab(f.ctx, f.media.ID, release)
+	if stored.DownloadClientID != other.ID || !errors.Is(err, ErrNoClient) || !strings.HasSuffix(err.Error(), "no longer exists") {
+		t.Errorf("deleted client: id %d, %v", stored.DownloadClientID, err)
+	}
+
 	// The required client wins over a preferred one.
 	required := f.transmission(store.DownloadClient{Priority: 50})
 	clients, err := f.st.ListDownloadClients(f.ctx)
 	f.must(err)
-	row := f.indexer(store.Indexer{Name: "pinned", Kind: "torznab", DownloadClientID: clients[len(clients)-1].ID})
+	row = f.indexer(store.Indexer{Name: "pinned", Kind: "torznab", DownloadClientID: clients[len(clients)-1].ID})
 	release.IndexerID = row.ID
 	_, err = f.s.Grab(f.ctx, f.media.ID, release)
 	f.must(err)

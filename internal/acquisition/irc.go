@@ -16,21 +16,37 @@ import (
 	"github.com/notnedm/bookarr/internal/store"
 )
 
+// KindIRC is the indexers.kind of an IRC channel.
+const KindIRC = "irc"
+
 const (
-	kindIRC     = "irc" // indexers.kind
 	protocolIRC = "irc"
 	// ircTimeout covers the wait for the search delay and the bot's answer.
 	ircTimeout  = 3 * time.Minute
 	noIRCClient = "No IRC download client configured"
 )
 
-var errNoIRC = errors.New("IRC is not available")
+// ErrNoIRC reports that there is no IRC manager.
+var ErrNoIRC = errors.New("IRC is not available")
 
 // IRC searches IRC indexers and builds the built-in download client;
 // irc.Manager implements it.
 type IRC interface {
 	Search(ctx context.Context, src irc.Source, query string) ([]model.Release, error)
+	IRCClients
+}
+
+// IRCClients builds the built-in download client.
+type IRCClients interface {
 	Client(cfg irc.ClientConfig) downloadclient.Client
+}
+
+// NewIRCClient returns the built-in client of an "irc" download client row.
+func NewIRCClient(m IRCClients, st *store.Store, row store.DownloadClient) (downloadclient.Client, error) {
+	if m == nil {
+		return nil, ErrNoIRC
+	}
+	return m.Client(irc.ClientConfig{DownloadDir: row.DownloadDir, Source: IRCSources(st)}), nil
 }
 
 // IRCSources resolves IRC indexer rows for irc.ClientConfig.Source.
@@ -45,7 +61,7 @@ func IRCSources(st *store.Store) func(context.Context, int64) (irc.Source, error
 }
 
 func ircSource(row store.Indexer) (irc.Source, error) {
-	if row.Kind != kindIRC || row.IRC == nil {
+	if row.Kind != KindIRC || row.IRC == nil {
 		return irc.Source{}, fmt.Errorf("%s is not an IRC indexer", row.Name)
 	}
 	return irc.Source{IndexerID: row.ID, Name: row.Name, IRCSource: *row.IRC}, nil
@@ -53,7 +69,7 @@ func ircSource(row store.Indexer) (irc.Source, error) {
 
 func (s *Service) searchIRC(ctx context.Context, row store.Indexer, q indexer.SearchQuery) ([]model.Release, error) {
 	if s.IRC == nil {
-		return nil, errNoIRC
+		return nil, ErrNoIRC
 	}
 	src, err := ircSource(row)
 	if err != nil {

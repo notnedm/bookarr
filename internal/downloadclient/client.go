@@ -119,6 +119,7 @@ type Item struct {
 	SavePath    string
 	ContentPath string
 	Error       string
+	Message     string // what a queued download waits for; not an error
 	Labels      []string
 }
 

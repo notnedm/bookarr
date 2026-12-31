@@ -73,8 +73,6 @@ export function QueuePage() {
           ) : (
             <ul className="space-y-3">
               {queue.map((download) => {
-                // While queued, an IRC download's "error" is the bot's latest message.
-                const note = download.status === 'queued' && download.protocol === 'irc'
                 return (
                   <li key={download.id} className="flex gap-4 rounded-xl bg-gray-800 p-4 ring-1 ring-gray-700">
                     <div className="aspect-[2/3] w-14 shrink-0 self-start overflow-hidden rounded-md">
@@ -89,7 +87,7 @@ export function QueuePage() {
                         <ProtocolPill protocol={download.protocol} />
                         <StatusBadge status={download.status} />
                         {download.books && <Badge color="purple">{download.books.length} books</Badge>}
-                        {download.error && !note && (
+                        {download.error && (
                           <span title={download.error} aria-label={download.error}>
                             <ExclamationCircleIcon className="size-5 text-red-400" />
                           </span>
@@ -111,7 +109,8 @@ export function QueuePage() {
                         {download.downloadClient}
                         {download.indexer && ` · ${download.indexer}`}
                       </p>
-                      {download.error && <p className={`text-xs break-words ${note ? 'text-gray-400' : 'text-red-300'}`}>{download.error}</p>}
+                      {download.message && <p className="text-xs break-words text-gray-400">{download.message}</p>}
+                      {download.error && <p className="text-xs break-words text-red-300">{download.error}</p>}
                       {(download.status === 'importBlocked' || (download.status === 'completed' && download.books)) && (
                         <Link to={`/activity/queue/${download.id}/import`} className={buttonClasses('secondary', 'sm', 'border-amber-500! bg-amber-500! text-gray-900! hover:bg-amber-400!')}>
                           Review import

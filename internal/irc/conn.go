@@ -33,6 +33,12 @@ const (
 
 var errClosed = errors.New("irc: the connection was closed")
 
+// refusal marks a login or join the server will keep refusing until the
+// settings or the account change.
+type refusal struct{ error }
+
+func refused(format string, args ...any) error { return refusal{fmt.Errorf(format, args...)} }
+
 type outgoing struct {
 	line string
 	sent chan error // nil when nobody waits
@@ -175,12 +181,12 @@ welcome:
 				case offered:
 					reply = []string{"CAP REQ :sasl"}
 				default:
-					return errors.New("irc: SASL login failed: the server does not offer SASL")
+					return refused("irc: SASL login failed: the server does not offer SASL")
 				}
 			case "ACK":
 				reply = []string{"AUTHENTICATE PLAIN"}
 			case "NAK":
-				return errors.New("irc: SASL login failed: the server refused SASL")
+				return refused("irc: SASL login failed: the server refused SASL")
 			}
 		case "AUTHENTICATE":
 			if msg.param(0) == "+" {
@@ -190,18 +196,18 @@ welcome:
 			saslOK = true
 			reply = []string{"CAP END"}
 		case "902", "904", "905", "906", "908":
-			return errors.New("irc: SASL login failed")
+			return refused("irc: SASL login failed")
 		case "432":
-			return fmt.Errorf("irc: the server rejected the nick %q", src.Nick)
+			return refused("irc: the server rejected the nick %q", src.Nick)
 		case "433":
 			if retries++; retries > maxNickRetries {
 				return fmt.Errorf("irc: the nick %q is in use", src.Nick)
 			}
 			reply = []string{"NICK " + src.Nick + strings.Repeat("_", retries)}
 		case "464":
-			return errors.New("irc: the server password was rejected")
+			return refused("irc: the server password was rejected")
 		case "465":
-			return fmt.Errorf("irc: banned from the server: %s", plain(msg.text()))
+			return refused("irc: banned from the server: %s", plain(msg.text()))
 		case "001":
 			break welcome
 		}
@@ -212,7 +218,7 @@ welcome:
 		}
 	}
 	if sasl && !saslOK {
-		return errors.New("irc: SASL login failed: the server did not offer SASL")
+		return refused("irc: SASL login failed: the server did not offer SASL")
 	}
 	if src.Auth != model.IRCAuthNickServ {
 		return nil
@@ -243,7 +249,7 @@ welcome:
 		text := strings.ToLower(plain(msg.text()))
 		switch {
 		case strings.Contains(text, "invalid"), strings.Contains(text, "incorrect"), strings.Contains(text, "denied"):
-			return errors.New("irc: NickServ rejected the login")
+			return refused("irc: NickServ rejected the login")
 		case strings.Contains(text, "identified"), strings.Contains(text, "recognized"):
 			return nil
 		}
@@ -357,7 +363,11 @@ func (s *session) handle(msg message) {
 		}
 	case "403", "405", "471", "473", "474", "475", "477":
 		if fold(msg.param(1)) == channel {
-			s.joinReply(fmt.Errorf("irc: joining %s: %s", s.src.Channel, joinErrors[msg.cmd]))
+			err := fmt.Errorf("irc: joining %s: %s", s.src.Channel, joinErrors[msg.cmd])
+			if msg.cmd != "471" { // a full channel empties again
+				err = refusal{err}
+			}
+			s.joinReply(err)
 		}
 	case "JOIN":
 		if fold(msg.param(0)) == channel {
@@ -441,15 +451,22 @@ func (s *session) ctcp(nick, body string) {
 // offer hands a DCC offer to the search or file request expecting it. s.mu is
 // held.
 func (s *session) offer(from string, o offer) {
-	if w := s.search; w != nil && from == w.bot && strings.Contains(strings.ToLower(o.name), "_results_for") {
-		w.deliver(searchReply{offer: o})
-		return
+	if w := s.search; w != nil && from == w.bot {
+		if _, echo, ok := strings.Cut(strings.ToLower(o.name), "_results_for"); ok {
+			if w.stale(echo) {
+				s.logger.Debug("irc: ignoring the results of an abandoned search", "file", o.name)
+			} else {
+				w.deliver(searchReply{offer: o})
+			}
+			return
+		}
 	}
 	key := fileKey(o.name)
 	for i, r := range s.requests {
-		if r.bot == from && r.key == key {
+		if !r.held && r.bot == from && r.key == key {
 			s.requests = slices.Delete(s.requests, i, i+1)
 			r.offer <- o
+			s.promote(r)
 			return
 		}
 	}
@@ -457,22 +474,64 @@ func (s *session) offer(from string, o offer) {
 }
 
 // notice routes a notice to the running search and the pending requests. A
-// notice naming one requested file concerns only that request. s.mu is held.
+// notice naming a requested file concerns only that file. One naming none goes
+// to the bot's newest request, and may only refuse it when it is the only one:
+// with several, there is no telling which was meant. s.mu is held.
 func (s *session) notice(from, text string) {
-	if w := s.search; w != nil && from == w.bot && strings.Contains(text, "Sorry") {
+	if w := s.search; w != nil && from == w.bot && strings.Contains(text, "Sorry") && !w.stale(text) {
 		w.deliver(searchReply{none: true})
 	}
 	key := fileKey(text)
-	named := func(r *fileRequest) bool { return r.bot == from && strings.Contains(key, r.key) }
-	one := slices.ContainsFunc(s.requests, named)
+	var pending, named []*fileRequest
 	for _, r := range s.requests {
-		if r.bot != from || one && !named(r) {
+		if r.held || r.bot != from {
 			continue
 		}
+		pending = append(pending, r)
+		if strings.Contains(key, r.key) {
+			named = append(named, r)
+		}
+	}
+	certain := len(named) > 0 || len(pending) == 1
+	if len(named) == 0 && len(pending) > 0 {
+		named = pending[len(pending)-1:]
+	}
+	for _, r := range named {
 		select {
-		case r.notice <- text:
+		case r.notice <- botNotice{text: text, certain: certain}:
 		default: // the request is behind; newer notices matter no more than these
 		}
+	}
+}
+
+// addRequest registers r and reports whether its line may be sent now. A bot
+// sends one offer per line, so a request identical to a pending one is held
+// until that one is answered or dropped.
+func (s *session) addRequest(r *fileRequest) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r.held = slices.ContainsFunc(s.requests, r.same)
+	s.requests = append(s.requests, r)
+	return !r.held
+}
+
+// removeRequest forgets r unless its offer already did.
+func (s *session) removeRequest(r *fileRequest) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := slices.Index(s.requests, r); i >= 0 {
+		s.requests = slices.Delete(s.requests, i, i+1)
+		if !r.held {
+			s.promote(r)
+		}
+	}
+}
+
+// promote gives the next request identical to done its turn. s.mu is held.
+func (s *session) promote(done *fileRequest) {
+	if i := slices.IndexFunc(s.requests, done.same); i >= 0 {
+		s.requests[i].held = false
+		s.requests[i].turn <- struct{}{}
 	}
 }
 

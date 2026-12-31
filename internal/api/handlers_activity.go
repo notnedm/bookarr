@@ -74,7 +74,7 @@ func (s *Server) downloadDTOs(ctx context.Context, downloads []store.Download) (
 	for i, d := range downloads {
 		out[i] = model.DownloadDTO{
 			ID: d.ID, MediaID: d.MediaID, Title: d.ReleaseTitle, Indexer: d.Indexer, Protocol: d.Protocol, Size: d.Size,
-			Status: d.Status, Progress: d.Progress, ETASeconds: d.ETASeconds, Error: d.Error, AddedAt: d.AddedAt,
+			Status: d.Status, Progress: d.Progress, ETASeconds: d.ETASeconds, Error: d.Error, Message: d.Message, AddedAt: d.AddedAt,
 			InfoURL: d.InfoURL,
 		}
 		if j := slices.IndexFunc(clients, func(c store.DownloadClient) bool { return c.ID == d.DownloadClientID }); j >= 0 {

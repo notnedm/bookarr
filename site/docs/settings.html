@@ -73,7 +73,7 @@
 <section id="indexers">
 <h2>Indexers</h2>
 <p>Add Torznab, Newznab or IRC indexers by hand. Prowlarr imports Torznab and Newznab indexers for you.</p>
-<ul><li>Torznab and Newznab need a base URL and API key.</li><li>Every indexer has categories, a <strong>Priority</strong> (lower is preferred; it breaks ties between equally good releases) and a <strong>Download client</strong>.</li><li><strong>Download client</strong>: <strong>Any</strong>, or one client that this indexer's releases must use. Torznab takes a torrent client, Newznab a usenet client, IRC an IRC client, Prowlarr either torrent or usenet. If that client is disabled, the releases are rejected.</li><li>Indexers synced from Prowlarr are managed there; only enabled, priority and download client change here.</li></ul>
+<ul><li>Torznab and Newznab need a base URL and API key.</li><li>Every indexer has categories, a <strong>Priority</strong> (lower is preferred; it breaks ties between equally good releases) and a <strong>Download client</strong>.</li><li><strong>Download client</strong>: <strong>Any</strong>, or one client that this indexer's releases must use. Torznab takes a torrent client, Newznab a usenet client, IRC an IRC client, Prowlarr either torrent or usenet. If that client is disabled or deleted, the releases are rejected until you choose another.</li><li>Indexers synced from Prowlarr are managed there; only enabled, priority and download client change here.</li></ul>
 
 <h3 id="irc-indexer">Add an IRC indexer</h3>
 <p>An IRC indexer is one channel with a search bot that answers <code>@search</code> with a list of files. Only use sources you have the right to download from.</p>

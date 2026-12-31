@@ -383,6 +383,7 @@ type DownloadDTO struct {
 	Progress       float64        `json:"progress"` // 0..1
 	ETASeconds     int64          `json:"etaSeconds,omitempty"`
 	Error          string         `json:"error,omitempty"`
+	Message        string         `json:"message,omitempty"` // what a queued download waits for
 	AddedAt        time.Time      `json:"addedAt"`
 }
 

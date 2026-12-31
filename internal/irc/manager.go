@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/notnedm/bookarr/internal/model"
 )
 
 var errManagerClosed = errors.New("irc: shutting down")
@@ -22,6 +24,7 @@ type Manager struct {
 	// Timings; tests shorten them.
 	sendEvery, idleTimeout, nickServTimeout time.Duration
 	searchTimeout, offerTimeout, retryMin   time.Duration
+	refusedHold                             time.Duration
 
 	mu        sync.Mutex
 	slots     map[int64]*slot
@@ -36,6 +39,14 @@ type slot struct {
 	lastSearch time.Time
 	// session is guarded by dial for writing, and by Manager.mu.
 	session *session
+	// failure is why src could not be joined; until retryAt it is returned
+	// without asking the server again, so that waiting downloads and searches
+	// share one backoff. Guarded by dial.
+	failure error
+	src     model.IRCSource
+	retryAt time.Time
+	// abandoned is guarded by search.
+	abandoned []string
 }
 
 // NewManager returns a Manager; version is reported in CTCP VERSION replies.
@@ -48,7 +59,8 @@ func NewManager(logger *slog.Logger, version string) *Manager {
 		logger: logger, version: version, ctx: ctx, cancel: cancel,
 		sendEvery: time.Second, idleTimeout: 10 * time.Minute, nickServTimeout: 15 * time.Second,
 		searchTimeout: 90 * time.Second, offerTimeout: 3 * time.Hour, retryMin: 30 * time.Second,
-		slots: map[int64]*slot{}, downloads: map[string]*download{},
+		refusedHold: 30 * time.Minute,
+		slots:       map[int64]*slot{}, downloads: map[string]*download{},
 	}
 }
 
@@ -79,6 +91,14 @@ func (m *Manager) Test(ctx context.Context, src Source) error {
 		return err
 	}
 	s.close(nil)
+	// The settings work, so whatever held the indexer off is over.
+	sl := m.slot(src.IndexerID)
+	select {
+	case sl.dial <- struct{}{}:
+		sl.failure = nil
+		<-sl.dial
+	case <-ctx.Done():
+	}
 	return nil
 }
 
@@ -101,7 +121,9 @@ func (m *Manager) slot(indexerID int64) *slot {
 }
 
 // acquire returns the indexer's joined session, connecting, reconnecting after
-// a settings change or rejoining as needed. The caller must release it.
+// a settings change or rejoining as needed. A failure is remembered for
+// retryMin, or refusedHold when the server refused us. The caller must release
+// the session.
 func (m *Manager) acquire(ctx context.Context, src Source) (*session, error) {
 	ctx, stop := m.bound(ctx)
 	defer stop()
@@ -113,6 +135,25 @@ func (m *Manager) acquire(ctx context.Context, src Source) (*session, error) {
 		return nil, ctx.Err()
 	}
 
+	if sl.failure != nil && sl.src == src.IRCSource && time.Now().Before(sl.retryAt) {
+		return nil, sl.failure
+	}
+	s, err := m.reuseOrConnect(ctx, sl, src)
+	switch {
+	case err == nil:
+		sl.failure = nil
+	case ctx.Err() == nil:
+		hold := m.retryMin
+		if errors.As(err, new(refusal)) {
+			hold = m.refusedHold
+		}
+		sl.failure, sl.src, sl.retryAt = err, src.IRCSource, time.Now().Add(hold)
+	}
+	return s, err
+}
+
+// reuseOrConnect is acquire without the backoff. sl.dial is held.
+func (m *Manager) reuseOrConnect(ctx context.Context, sl *slot, src Source) (*session, error) {
 	if s := sl.session; s != nil {
 		if s.src == src.IRCSource && s.hold() {
 			if s.isJoined() {

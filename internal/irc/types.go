@@ -19,8 +19,6 @@ type Source struct {
 
 // ClientConfig describes one "irc" download client row.
 type ClientConfig struct {
-	ID          int64
-	Name        string
 	DownloadDir string // absolute path on Bookarr's own filesystem
 	// Source resolves the IRC indexer a download was requested from. Downloads
 	// interrupted by a restart are requested again through it.

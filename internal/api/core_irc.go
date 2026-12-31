@@ -13,16 +13,13 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/notnedm/bookarr/internal/acquisition"
 	"github.com/notnedm/bookarr/internal/downloadclient"
 	"github.com/notnedm/bookarr/internal/indexer"
 	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/store"
 )
-
-const kindIRC = "irc" // indexers.kind
-
-var errNoIRC = errors.New("IRC is not available")
 
 var (
 	ircNick = regexp.MustCompile(`^[A-Za-z[\]\\^_{|}][A-Za-z0-9[\]\\^_{|}-]{0,29}$`)
@@ -33,7 +30,7 @@ var (
 // stored secrets and defaults are filled in and the URL derived; other kinds
 // carry no IRC settings. old is nil for a new indexer.
 func prepareIndexer(row *store.Indexer, old *store.Indexer) {
-	if row.Kind != kindIRC {
+	if row.Kind != acquisition.KindIRC {
 		row.IRC = nil
 		return
 	}
@@ -138,7 +135,7 @@ func (s *Server) checkIndexerClient(w http.ResponseWriter, r *http.Request, row 
 		want = []string{"torrent"}
 	case "newznab":
 		want = []string{"usenet"}
-	case kindIRC:
+	case acquisition.KindIRC:
 		want = []string{"irc"}
 	default: // prowlarr
 		want = []string{"torrent", "usenet"}
@@ -171,7 +168,7 @@ func (s *Server) testIRCIndexer(w http.ResponseWriter, r *http.Request, d indexe
 		return
 	}
 	if s.IRC == nil {
-		writeTest(w, errNoIRC)
+		writeTest(w, acquisition.ErrNoIRC)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), serviceTestTimeout)

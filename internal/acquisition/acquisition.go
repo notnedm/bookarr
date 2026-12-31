@@ -14,12 +14,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/notnedm/bookarr/internal/downloadclient"
 	"github.com/notnedm/bookarr/internal/events"
 	"github.com/notnedm/bookarr/internal/indexer"
-	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/model"
 	"github.com/notnedm/bookarr/internal/notify"
@@ -264,8 +262,10 @@ func (s *Service) blocklisted(ctx context.Context, mediaID int64) (blocklisted, 
 	return b, err
 }
 
+// has matches by GUID or title, but an IRC release by GUID only: its title is
+// the file name, which every bot serving the file shares.
 func (b blocklisted) has(r model.Release) bool {
-	return b.guids[r.GUID] || b.titles[strings.ToLower(r.Title)]
+	return b.guids[r.GUID] || r.Protocol != protocolIRC && b.titles[strings.ToLower(r.Title)]
 }
 
 func compareAccepted(a, b model.ReleaseDTO) int {
@@ -336,7 +336,7 @@ func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, q
 		}
 		for j, query := range queries {
 			n := i*len(queries) + j
-			if row.Kind == kindIRC {
+			if row.Kind == KindIRC {
 				if j > 0 || !coversMedia(row.Categories, query.MediaType) {
 					continue
 				}
@@ -384,7 +384,8 @@ func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, q
 	seenGUID, seenTitle := map[string]bool{}, map[string]bool{}
 	for _, list := range results {
 		for _, r := range list {
-			titleKey := normalise(r.Title) + "|" + strconv.FormatInt(r.Size, 10)
+			// Bot is set for IRC only: each bot's copy is a separate source.
+			titleKey := parser.Squash(r.Title) + "|" + strconv.FormatInt(r.Size, 10) + "|" + r.Bot
 			if (r.GUID != "" && seenGUID[r.GUID]) || seenTitle[titleKey] {
 				continue
 			}
@@ -393,16 +394,6 @@ func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, q
 		}
 	}
 	return out, nil
-}
-
-// normalise reduces a release title to its lowercase letters and digits.
-func normalise(title string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, title)
 }
 
 // bestFormat returns the highest ranked format among the files.
@@ -613,12 +604,7 @@ func (s *Service) send(ctx context.Context, row store.DownloadClient, req downlo
 
 func (s *Service) client(row store.DownloadClient) (downloadclient.Client, error) {
 	if row.Kind == downloadclient.KindIRC {
-		if s.IRC == nil {
-			return nil, errNoIRC
-		}
-		return s.IRC.Client(irc.ClientConfig{
-			ID: row.ID, Name: row.Name, DownloadDir: row.DownloadDir, Source: IRCSources(s.st),
-		}), nil
+		return NewIRCClient(s.IRC, s.st, row)
 	}
 	return downloadclient.New(downloadclient.Config{
 		ID: row.ID, Name: row.Name, Kind: row.Kind, Host: row.Host, Port: row.Port, UseTLS: row.UseTLS, URLBase: row.URLBase,

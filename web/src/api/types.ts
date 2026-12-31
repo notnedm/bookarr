@@ -310,6 +310,8 @@ export interface DownloadDTO {
   progress: number
   etaSeconds?: number
   error?: string
+  /** What a queued download waits for, such as its place in an IRC bot's queue. */
+  message?: string
   addedAt: string
 }
 

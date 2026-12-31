@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -305,7 +307,7 @@ func TestKeepAliveCTCPRejoinAndIdle(t *testing.T) {
 }
 
 func testClient(m *Manager, dir string, src Source) downloadclient.Client {
-	return m.Client(ClientConfig{ID: 1, Name: "IRC", DownloadDir: dir, Source: func(context.Context, int64) (Source, error) {
+	return m.Client(ClientConfig{DownloadDir: dir, Source: func(context.Context, int64) (Source, error) {
 		return src, nil
 	}})
 }
@@ -384,7 +386,7 @@ func TestDownload(t *testing.T) {
 	id := add(t, c, files["queue"])
 	waitFor(t, "the queue notice", func() bool {
 		item, err := c.Item(t.Context(), id)
-		return err == nil && item.Status == "queued" && item.Error == "You are in position 3"
+		return err == nil && item.Status == "queued" && item.Message == "You are in position 3" && item.Error == ""
 	})
 
 	if _, err := c.Add(testContext(t), downloadclient.AddRequest{IRC: &downloadclient.IRCRequest{Bot: "Nobody", Line: "!Nobody a", File: "a"}}); err == nil || !strings.Contains(err.Error(), "Nobody is offline") {
@@ -536,5 +538,231 @@ func TestUnzipLimits(t *testing.T) {
 	}
 	if err := unzip(t.Context(), archive, t.TempDir(), 10, 10); err != nil {
 		t.Errorf("within limits: %v", err)
+	}
+}
+
+// requestsFor counts how often the file was asked of the channel.
+func requestsFor(srv *irctest.Server, f irctest.File) (n int) {
+	for _, line := range srv.Received() {
+		if line == "PRIVMSG #books :!"+f.Bot+" "+f.Name {
+			n++
+		}
+	}
+	return n
+}
+
+// A refusal naming no file cannot fail a download when several wait on the bot.
+func TestRefusalFailsOnlyTheMeantDownload(t *testing.T) {
+	one := irctest.File{Bot: "Alpha", Name: "One.epub", Behavior: irctest.Silent}
+	two := irctest.File{Bot: "Alpha", Name: "Two.epub", Behavior: irctest.Silent}
+	srv := irctest.Start(t, irctest.Config{Files: []irctest.File{one, two}})
+	c := testClient(newTestManager(t), t.TempDir(), source(srv))
+	first, second := add(t, c, one), add(t, c, two)
+	message := func(id, want string) func() bool {
+		return func() bool {
+			item, err := c.Item(t.Context(), id)
+			return err == nil && item.Status == "queued" && item.Message == want
+		}
+	}
+	waitFor(t, "both requests", func() bool { return requestsFor(srv, one) == 1 && requestsFor(srv, two) == 1 })
+
+	srv.Message("NOTICE", "Alpha", "Too busy, try another server")
+	waitFor(t, "the notice on the newest request", message(second, "Too busy, try another server"))
+	if !message(first, "")() {
+		t.Error("the older request took a notice meant for one download")
+	}
+
+	srv.Message("NOTICE", "Alpha", "One.epub: try another server")
+	await(t, c, first, "error")
+	if !message(second, "Too busy, try another server")() {
+		t.Error("a refusal naming another file reached this one")
+	}
+
+	srv.Message("NOTICE", "Alpha", "Please try another server")
+	await(t, c, second, "error")
+}
+
+func TestIdenticalRequestsTakeTurns(t *testing.T) {
+	sent := irctest.File{Bot: "Alpha", Name: "Twice.epub", Data: []byte("abc")}
+	silent := irctest.File{Bot: "Alpha", Name: "Held.epub", Behavior: irctest.Silent}
+	srv := irctest.Start(t, irctest.Config{Files: []irctest.File{sent, silent}})
+	c := testClient(newTestManager(t), t.TempDir(), source(srv))
+
+	first, second := add(t, c, sent), add(t, c, sent)
+	await(t, c, first, "completed")
+	await(t, c, second, "completed")
+	if n := requestsFor(srv, sent); n != 2 {
+		t.Errorf("requests = %d", n)
+	}
+
+	first = add(t, c, silent)
+	add(t, c, silent)
+	waitFor(t, "the request", func() bool { return requestsFor(srv, silent) == 1 })
+	time.Sleep(50 * time.Millisecond)
+	if n := requestsFor(srv, silent); n != 1 {
+		t.Fatalf("requests while one is pending = %d", n)
+	}
+	// Dropping the pending one gives the held one its turn.
+	if err := c.Remove(testContext(t), first, true); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the held request", func() bool { return requestsFor(srv, silent) == 2 })
+}
+
+func TestLateReplyIsNotTheNextSearchs(t *testing.T) {
+	srv := irctest.Start(t, irctest.Config{MuteSearch: true})
+	m, src := newTestManager(t), source(srv)
+	m.searchTimeout = 50 * time.Millisecond
+	if _, err := m.Search(testContext(t), src, "alpha tales"); err == nil {
+		t.Fatal("answered")
+	}
+	m.searchTimeout = 5 * time.Second
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.Search(testContext(t), src, "beta")
+		done <- err
+	}()
+	waitFor(t, "the second search", func() bool {
+		return strings.Contains(strings.Join(srv.Received(), "\n"), "@search beta")
+	})
+	srv.Message("NOTICE", "search", "Sorry, your search for \x02alpha tales\x02 returned no matches.")
+	select {
+	case err := <-done:
+		t.Fatalf("the late reply ended the search: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	srv.Message("NOTICE", "search", "Sorry, your search for \x02beta\x02 returned no matches.")
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStaleReply(t *testing.T) {
+	tests := []struct {
+		query, abandoned, reply string
+		stale                   bool
+	}{
+		{"dune", "emma", "SearchBot_results_for_ emma.txt.zip", true},
+		{"dune", "duneherbert", "_results_for dune herbert.txt.zip", true},
+		{"duneherbert", "dune", "_results_for dune_herbert.txt.zip", false},
+		{"duneherbert", "dune", "_results_for dune.txt.zip", true},
+		{"dune", "dune", "_results_for dune.txt.zip", false},
+		{"dune", "emma", "Sorry, no matches", false},
+	}
+	for _, tt := range tests {
+		w := &searchWait{query: tt.query, abandoned: []string{tt.abandoned}}
+		if got := w.stale(tt.reply); got != tt.stale {
+			t.Errorf("stale(%q) after %q, searching %q = %v", tt.reply, tt.abandoned, tt.query, got)
+		}
+	}
+}
+
+// logins counts the connections that started registering.
+func logins(srv *irctest.Server) (n int) {
+	for _, line := range srv.Received() {
+		if line == "CAP LS 302" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestRefusedLoginIsNotRepeated(t *testing.T) {
+	for name, cfg := range map[string]irctest.Config{
+		"sasl":   {Account: "reader", Password: "right"},
+		"banned": {Account: "reader", Password: "wrong", JoinError: "474"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := irctest.Start(t, cfg)
+			m, src := newTestManager(t), source(srv)
+			src.Auth, src.Account, src.Password = model.IRCAuthSASL, "reader", "wrong"
+			for i := range 3 {
+				time.Sleep(20 * time.Millisecond) // past retryMin, which bounds transient failures
+				if _, err := m.Search(testContext(t), src, "q"+strconv.Itoa(i)); err == nil {
+					t.Fatal("searched")
+				}
+			}
+			if n := logins(srv); n != 1 {
+				t.Errorf("logins = %d", n)
+			}
+			// New settings are tried at once.
+			src.Nick = "other"
+			_, _ = m.Search(testContext(t), src, "q")
+			if n := logins(srv); n != 2 {
+				t.Errorf("logins after a change = %d", n)
+			}
+			// A test always connects, and its success ends the hold.
+			fixed := irctest.Start(t, irctest.Config{})
+			src.IRCSource = fixed.Source()
+			src.Nick = "third"
+			if err := m.Test(testContext(t), src); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestTransientFailureSharesBackoff(t *testing.T) {
+	srv := irctest.Start(t, irctest.Config{JoinError: "471"})
+	m, src := newTestManager(t), source(srv)
+	m.retryMin = time.Hour
+	for range 3 {
+		if _, err := m.Search(testContext(t), src, "q"); err == nil {
+			t.Fatal("searched")
+		}
+	}
+	if n := logins(srv); n != 1 {
+		t.Errorf("logins = %d", n)
+	}
+}
+
+func TestUnzipBoundsTheFileList(t *testing.T) {
+	// A thousand entries, so within the entry limit, with a 10 MB file list.
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for i := range 1000 {
+		if _, err := w.CreateHeader(&zip.FileHeader{Name: strconv.Itoa(i) + strings.Repeat("x", 10_000)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "a.zip")
+	if err := os.WriteFile(archive, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := unzip(t.Context(), archive, t.TempDir(), maxZipEntries, 100)
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("unzip = %v", err)
+	}
+}
+
+// cancelAfter is done from its second check on: inside an entry's copy.
+type cancelAfter struct {
+	context.Context
+	checks int
+}
+
+func (c *cancelAfter) Err() error {
+	if c.checks++; c.checks > 1 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestUnzipStopsInsideAnEntry(t *testing.T) {
+	archive := filepath.Join(t.TempDir(), "a.zip")
+	if err := os.WriteFile(archive, irctest.Zip(map[string][]byte{"a": make([]byte, 1<<20)}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	err := unzip(&cancelAfter{Context: t.Context()}, archive, dir, 10, 1<<30)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("unzip = %v", err)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "a")); err != nil || info.Size() != 0 {
+		t.Fatalf("copied %v, %v", info, err)
 	}
 }

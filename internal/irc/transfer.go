@@ -16,13 +16,28 @@ const (
 	maxZipEntries    = 10_000
 	maxZipBytes      = maxFileBytes
 	maxMessageLength = 200
+	// maxZipDirectoryBytes bounds an archive's file list, which is read into
+	// memory whole before its entries can be counted.
+	maxZipDirectoryBytes = 8 << 20
 )
 
 // fileRequest is a file asked of a bot and not yet offered.
 type fileRequest struct {
 	bot, key string // folded nick and file name
+	line     string // the message that asks for it
 	offer    chan offer
-	notice   chan string
+	notice   chan botNotice
+	turn     chan struct{} // signalled when a held request may be sent
+	held     bool          // guarded by session.mu
+}
+
+func (r *fileRequest) same(o *fileRequest) bool { return r.bot == o.bot && r.key == o.key }
+
+// botNotice is a notice about a pending request; certain reports that it can be
+// meant for no other.
+type botNotice struct {
+	text    string
+	certain bool
 }
 
 // link is a download's hold on a session and, once asked, its pending request.
@@ -31,28 +46,24 @@ type link struct {
 	request *fileRequest
 }
 
-// ask sends the request line to the channel, expecting the offer first.
+// ask registers the request, expecting the offer first, and sends its line to
+// the channel unless it is held.
 func (l *link) ask(ctx context.Context, src Source, st state) error {
-	r := &fileRequest{bot: fold(st.Bot), key: fileKey(st.File), offer: make(chan offer, 1), notice: make(chan string, 8)}
-	s := l.session
-	s.mu.Lock()
-	s.requests = append(s.requests, r)
-	s.mu.Unlock()
-	l.request = r
-	return s.send(ctx, "PRIVMSG "+src.Channel+" :"+string(st.Line))
+	l.request = &fileRequest{
+		bot: fold(st.Bot), key: fileKey(st.File), line: "PRIVMSG " + src.Channel + " :" + string(st.Line),
+		offer: make(chan offer, 1), notice: make(chan botNotice, 8), turn: make(chan struct{}, 1),
+	}
+	if !l.session.addRequest(l.request) {
+		return nil
+	}
+	return l.session.send(ctx, l.request.line)
 }
 
 func (l *link) close() {
-	s := l.session
-	s.mu.Lock()
-	for i, r := range s.requests {
-		if r == l.request {
-			s.requests = append(s.requests[:i], s.requests[i+1:]...)
-			break
-		}
+	if l.request != nil {
+		l.session.removeRequest(l.request)
 	}
-	s.mu.Unlock()
-	s.release()
+	l.session.release()
 }
 
 // errNoSource marks an indexer that can no longer be resolved, which no retry
@@ -145,12 +156,17 @@ func (m *Manager) run(ctx context.Context, d *download, l *link) {
 		var o offer
 		select {
 		case o = <-l.request.offer:
-		case text := <-l.request.notice:
-			if strings.Contains(strings.ToLower(text), "try another server") {
-				m.fail(d, oneLine(text, maxMessageLength))
+		case n := <-l.request.notice:
+			if n.certain && strings.Contains(strings.ToLower(n.text), "try another server") {
+				m.fail(d, oneLine(n.text, maxMessageLength))
 				return
 			}
-			m.note(d, text)
+			m.note(d, n.text)
+			continue
+		case <-l.request.turn:
+			if err := l.session.send(ctx, l.request.line); err != nil {
+				m.logger.Debug("irc: asking again", "file", st.File, "error", err) // the closed session is handled below
+			}
 			continue
 		case <-l.session.done:
 			select {
@@ -258,11 +274,21 @@ func (m *Manager) transfer(ctx context.Context, d *download, local bool, o offer
 // unzip extracts the regular files of archive into dir. Entries that would leave
 // it, too many entries and too much data are errors.
 func unzip(ctx context.Context, archive, dir string, maxEntries int, maxBytes int64) error {
-	zr, err := zip.OpenReader(archive)
+	f, err := os.Open(archive)
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	src := &budgetReaderAt{r: f, left: maxZipDirectoryBytes}
+	zr, err := zip.NewReader(src, info.Size())
+	if err != nil {
+		return err
+	}
+	src.unlimited = true
 	if len(zr.File) > maxEntries {
 		return fmt.Errorf("the archive has more than %d entries", maxEntries)
 	}
@@ -287,7 +313,7 @@ func unzip(ctx context.Context, archive, dir string, maxEntries int, maxBytes in
 		if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			return err
 		}
-		n, err := extract(root, name, entry, left)
+		n, err := extract(ctx, root, name, entry, left)
 		if err != nil {
 			return err
 		}
@@ -299,7 +325,7 @@ func unzip(ctx context.Context, archive, dir string, maxEntries int, maxBytes in
 }
 
 // extract writes at most limit+1 bytes of entry, so the caller sees an overrun.
-func extract(root *os.Root, name string, entry *zip.File, limit int64) (int64, error) {
+func extract(ctx context.Context, root *os.Root, name string, entry *zip.File, limit int64) (int64, error) {
 	r, err := entry.Open()
 	if err != nil {
 		return 0, err
@@ -309,6 +335,36 @@ func extract(root *os.Root, name string, entry *zip.File, limit int64) (int64, e
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(w, io.LimitReader(r, limit+1))
+	n, err := io.Copy(w, &contextReader{ctx: ctx, r: io.LimitReader(r, limit+1)})
 	return n, errors.Join(err, w.Close())
+}
+
+// contextReader stops a copy once ctx is done.
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c *contextReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+// budgetReaderAt fails once more than left bytes have been asked of it, until
+// it is made unlimited.
+type budgetReaderAt struct {
+	r         io.ReaderAt
+	left      int64
+	unlimited bool
+}
+
+func (b *budgetReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if !b.unlimited {
+		if b.left -= int64(len(p)); b.left < 0 {
+			return 0, errors.New("the archive's list of files is too large")
+		}
+	}
+	return b.r.ReadAt(p, off)
 }

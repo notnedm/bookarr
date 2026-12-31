@@ -7,19 +7,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/notnedm/bookarr/internal/model"
+	"github.com/notnedm/bookarr/internal/parser"
 )
 
 const (
-	defaultSearchBot   = "search"
-	defaultSearchDelay = 15 * time.Second
-	maxQueryBytes      = 200
-	maxResultsBytes    = 16 << 20
+	maxQueryBytes   = 200
+	maxResultsBytes = 16 << 20
 	// maxResultsText bounds what is inflated from a results archive.
 	maxResultsText = 64 << 20
+	// maxAbandoned bounds the unanswered searches remembered per indexer.
+	maxAbandoned = 8
 )
 
 type searchReply struct {
@@ -30,7 +32,20 @@ type searchReply struct {
 // searchWait is the running search of a session.
 type searchWait struct {
 	bot   string // folded
-	reply chan searchReply
+	query string // parser.Squash form, which survives a bot rewriting punctuation
+	// abandoned are earlier queries, squashed, that were never answered.
+	abandoned []string
+	reply     chan searchReply
+}
+
+// stale reports whether text, a reply echoing its query, answers an abandoned
+// search rather than this one. A reply echoing no known query is not stale.
+func (w *searchWait) stale(text string) bool {
+	text = parser.Squash(text)
+	current := strings.Contains(text, w.query)
+	return slices.ContainsFunc(w.abandoned, func(q string) bool {
+		return strings.Contains(text, q) && (!current || len(q) > len(w.query))
+	})
 }
 
 func (w *searchWait) deliver(r searchReply) {
@@ -49,13 +64,7 @@ func (m *Manager) Search(ctx context.Context, src Source, query string) ([]model
 		return nil, errors.New("irc: empty search query")
 	}
 	bot := src.SearchBot
-	if bot == "" {
-		bot = defaultSearchBot
-	}
 	delay := time.Duration(src.SearchDelay) * time.Second
-	if src.SearchDelay <= 0 {
-		delay = defaultSearchDelay
-	}
 	ctx, stop := m.bound(ctx)
 	defer stop()
 
@@ -80,7 +89,7 @@ func (m *Manager) Search(ctx context.Context, src Source, query string) ([]model
 	}
 	defer s.release()
 
-	w := &searchWait{bot: fold(bot), reply: make(chan searchReply, 1)}
+	w := &searchWait{bot: fold(bot), query: parser.Squash(query), abandoned: sl.abandoned, reply: make(chan searchReply, 1)}
 	s.mu.Lock()
 	s.search = w
 	s.mu.Unlock()
@@ -97,6 +106,12 @@ func (m *Manager) Search(ctx context.Context, src Source, query string) ([]model
 	}
 
 	var reply searchReply
+	answered := false
+	defer func() {
+		if !answered && w.query != "" {
+			sl.abandoned = append(sl.abandoned[max(0, len(sl.abandoned)-maxAbandoned+1):], w.query)
+		}
+	}()
 	timeout := time.NewTimer(m.searchTimeout)
 	defer timeout.Stop()
 	select {
@@ -112,6 +127,7 @@ func (m *Manager) Search(ctx context.Context, src Source, query string) ([]model
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	answered = true
 	if reply.none {
 		return []model.Release{}, nil
 	}
