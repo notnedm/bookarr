@@ -166,7 +166,7 @@ func (s *Server) koboSent(w http.ResponseWriter, r *http.Request, k koboRequest)
 		s.koboFail(w, r, err)
 		return nil, false
 	}
-	books, err := s.Store.KoboLibrary(r.Context(), k.device.UserID, sent.MediaID)
+	books, err := s.Store.KoboLibrary(r.Context(), k.device.UserID, k.device.KeepFinished, sent.MediaID)
 	if err != nil {
 		s.koboFail(w, r, err)
 		return nil, false

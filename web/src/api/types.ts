@@ -684,6 +684,8 @@ export interface KoboDevice {
   name: string
   createdAt: string
   lastSyncAt?: string
+  /** Also syncs the books the user has finished. */
+  keepFinished: boolean
 }
 
 /** Answer of POST kobo/devices. apiEndpoint carries the secret token and is not available again. */

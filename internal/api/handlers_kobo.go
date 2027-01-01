@@ -23,11 +23,12 @@ const (
 func (s *Server) registerKoboDeviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/kobo/devices", auth.RequireUser(s.handleKoboDevices))
 	mux.HandleFunc("POST /api/v1/kobo/devices", auth.Require(model.PermDownload, s.handleKoboDeviceAdd))
+	mux.HandleFunc("PUT /api/v1/kobo/devices/{id}", auth.RequireUser(s.handleKoboDeviceUpdate))
 	mux.HandleFunc("DELETE /api/v1/kobo/devices/{id}", auth.RequireUser(s.handleKoboDeviceDelete))
 }
 
 func koboDeviceDTO(d store.KoboDevice) model.KoboDeviceDTO {
-	return model.KoboDeviceDTO{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt, LastSyncAt: d.LastSyncAt}
+	return model.KoboDeviceDTO{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt, LastSyncAt: d.LastSyncAt, KeepFinished: d.KeepFinished}
 }
 
 func koboTokenHash(token string) string {
@@ -100,6 +101,26 @@ func (s *Server) handleKoboDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, model.KoboDeviceCreatedDTO{
 		KoboDeviceDTO: koboDeviceDTO(d), APIEndpoint: base + koboPath + token,
 	})
+}
+
+func (s *Server) handleKoboDeviceUpdate(w http.ResponseWriter, r *http.Request) {
+	id, ok := libraryPathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		KeepFinished bool `json:"keepFinished"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	d, err := s.Store.SetKoboKeepFinished(r.Context(), currentUser(r).ID, id, body.KeepFinished)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, koboDeviceDTO(*d))
 }
 
 func (s *Server) handleKoboDeviceDelete(w http.ResponseWriter, r *http.Request) {

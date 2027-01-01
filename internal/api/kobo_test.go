@@ -224,7 +224,7 @@ func TestKoboSyncFollowsReadingList(t *testing.T) {
 	dir := t.TempDir()
 	koboAdd(f, "ol:OL1W", "Dune", filepath.Join(dir, "Dune.epub"))
 	koboAdd(f, "ol:OL2W", "Messiah", filepath.Join(dir, "Messiah.epub"))
-	_, endpoint := koboDevice(f, cookie)
+	deviceID, endpoint := koboDevice(f, cookie)
 	sync := func(token string, expected ...string) ([]koboItem, string) {
 		t.Helper()
 		got, items, next := koboSync(f, endpoint, token)
@@ -240,7 +240,8 @@ func TestKoboSyncFollowsReadingList(t *testing.T) {
 	koboShelve(f, cookie, "ol:OL1W", model.ShelfWant)
 	koboShelve(f, cookie, "ol:OL2W", model.ShelfFinished)
 	items, token := sync(token, "new:Dune")
-	download := endpoint + "/download/" + items[0].NewEntitlement.BookMetadata.RevisionId
+	duneID := items[0].NewEntitlement.BookMetadata.RevisionId
+	download := endpoint + "/download/" + duneID
 
 	koboShelve(f, cookie, "ol:OL1W", model.ShelfReading)
 	_, token = sync(token)
@@ -254,7 +255,23 @@ func TestKoboSyncFollowsReadingList(t *testing.T) {
 	_, token = sync(token, "removed:Dune", "removed:Messiah")
 	koboCall(f, "GET", download, "", http.StatusNotFound)
 	koboShelve(f, cookie, "ol:OL1W", model.ShelfWant)
-	sync(token, "new:Dune")
+	_, token = sync(token, "new:Dune")
+
+	// A device that keeps finished books gets them back; only its owner can
+	// change that.
+	path := "kobo/devices/" + strconv.FormatInt(deviceID, 10)
+	f.call(other, "PUT", path, `{"keepFinished":true}`, http.StatusNotFound)
+	koboShelve(f, cookie, "ol:OL1W", model.ShelfFinished)
+	koboShelve(f, cookie, "ol:OL2W", model.ShelfFinished)
+	_, token = sync(token, "removed:Dune")
+	d := decodeBody[model.KoboDeviceDTO](t, f.call(cookie, "PUT", path, `{"keepFinished":true}`, http.StatusOK))
+	if !d.KeepFinished {
+		t.Fatalf("device = %+v", d)
+	}
+	_, token = sync(token, "new:Dune", "new:Messiah")
+	koboCall(f, "GET", endpoint+"/v1/library/"+duneID+"/metadata", "", http.StatusOK)
+	f.call(cookie, "PUT", path, `{"keepFinished":false}`, http.StatusOK)
+	sync(token, "removed:Dune", "removed:Messiah")
 }
 
 func TestKoboPaging(t *testing.T) {

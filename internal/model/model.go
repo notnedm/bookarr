@@ -536,6 +536,8 @@ type KoboDeviceDTO struct {
 	Name       string     `json:"name"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastSyncAt *time.Time `json:"lastSyncAt,omitempty"`
+	// KeepFinished also syncs the books the user has finished.
+	KeepFinished bool `json:"keepFinished"`
 }
 
 // KoboDeviceCreatedDTO answers POST /kobo/devices. APIEndpoint carries the
