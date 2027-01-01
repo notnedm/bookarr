@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/notnedm/bookarr/compare/v0.7.0...v0.8.0) (2027-01-01)
+
+
+### Features
+
+* IRC sources with a built-in DCC client and per-indexer download clients ([#16](https://github.com/notnedm/bookarr/issues/16)) ([b415103](https://github.com/notnedm/bookarr/commit/b415103d80052438913fd6deb9720509aa0fb57e))
+
 ## [0.7.0](https://github.com/notnedm/bookarr/compare/v0.6.0...v0.7.0) (2026-12-29)
 
 
