@@ -146,6 +146,7 @@ type IRCSource struct {
 	Server         string `json:"server"` // host name, no scheme
 	Port           int    `json:"port"`   // 6697 with TLS, 6667 without
 	TLS            bool   `json:"tls"`
+	TLSSkipVerify  bool   `json:"tlsSkipVerify"` // accept any certificate (self-signed networks); only with TLS
 	Nick           string `json:"nick"`
 	Auth           string `json:"auth"`           // IRCAuthNone | IRCAuthNickServ | IRCAuthSASL
 	Account        string `json:"account"`        // NickServ/SASL account; "" means Nick

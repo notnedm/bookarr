@@ -51,6 +51,8 @@ func TestLoginAndJoin(t *testing.T) {
 		want string // error substring; "" for success
 	}{
 		{name: "plain", cfg: irctest.Config{}},
+		{name: "self-signed TLS", cfg: irctest.Config{TLS: true}, want: "failed to verify certificate"},
+		{name: "self-signed TLS, check skipped", cfg: irctest.Config{TLS: true}, set: func(s *model.IRCSource) { s.TLSSkipVerify = true }},
 		{name: "server password", cfg: irctest.Config{ServerPassword: "open sesame"}},
 		{name: "wrong server password", cfg: irctest.Config{ServerPassword: "x"}, set: func(s *model.IRCSource) { s.ServerPassword = "y" }, want: "server password"},
 		{name: "sasl", cfg: server, set: creds(model.IRCAuthSASL, "s3cret")},

@@ -84,7 +84,7 @@
 <thead><tr><th scope="col">Field</th><th scope="col">Meaning</th></tr></thead>
 <tbody>
 <tr><th scope="row">Server</th><td>Host name or IP address only, without <code>irc://</code> or a port</td></tr>
-<tr><th scope="row">Port and TLS</th><td>Usually 6697 with TLS, 6667 without. TLS needs a certificate your system trusts.</td></tr>
+<tr><th scope="row">Port and TLS</th><td>Usually 6697 with TLS, 6667 without. TLS needs a certificate your system trusts. If the network uses a self-signed certificate and Test reports "failed to verify certificate", turn on <strong>Skip certificate check</strong>: the connection stays encrypted, but the server is not verified.</td></tr>
 <tr><th scope="row">Nick</th><td>Bookarr's name on the network. Left empty on a new indexer, it becomes <code>bookarr</code> and 4 digits.</td></tr>
 <tr><th scope="row">Authentication</th><td><strong>None</strong>, <strong>NickServ</strong> (identifies after connecting) or <strong>SASL</strong> (signs in while connecting)</td></tr>
 <tr><th scope="row">Account and password</th><td>For NickServ or SASL; the password is required. An empty account uses the nick.</td></tr>
