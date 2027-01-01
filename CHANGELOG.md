@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/notnedm/bookarr/compare/v0.8.0...v0.8.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* connect to IRC networks with self-signed certificates ([#18](https://github.com/notnedm/bookarr/issues/18)) ([e6ba72d](https://github.com/notnedm/bookarr/commit/e6ba72d1e682cc826ee60dee8e57bdffa4af9100))
+
 ## [0.8.0](https://github.com/notnedm/bookarr/compare/v0.7.0...v0.8.0) (2027-01-01)
 
 
