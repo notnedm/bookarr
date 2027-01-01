@@ -63,6 +63,7 @@ type session struct {
 	err      error // why done was closed
 	nick     string
 	joined   bool
+	joinedAt time.Time
 	members  map[string]struct{} // folded nicks in the channel
 	joining  chan error          // set while a JOIN is waiting for its reply
 	search   *searchWait
@@ -359,7 +360,9 @@ func (s *session) handle(msg message) {
 		}
 	case "366":
 		if fold(msg.param(1)) == channel {
-			s.joined = true
+			if !s.joined { // a later NAMES reply is not a new join
+				s.joined, s.joinedAt = true, time.Now()
+			}
 			s.joinReply(nil)
 		}
 	case "403", "405", "471", "473", "474", "475", "477":
@@ -412,6 +415,24 @@ func (s *session) handle(msg message) {
 		if msg.cmd == "NOTICE" {
 			s.notice(from, plain(text))
 		}
+	}
+}
+
+// settle waits until the channel has been joined for d.
+func (s *session) settle(ctx context.Context, d time.Duration) error {
+	s.mu.Lock()
+	wait := time.Until(s.joinedAt.Add(d))
+	s.mu.Unlock()
+	if wait <= 0 {
+		return nil
+	}
+	select {
+	case <-time.After(wait):
+		return nil
+	case <-s.done:
+		return s.cause()
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

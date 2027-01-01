@@ -23,6 +23,7 @@ import (
 func newTestManager(t *testing.T) *Manager {
 	t.Helper()
 	m := NewManager(slog.New(slog.DiscardHandler), "1.2.3")
+	m.SearchSettle = 0
 	m.sendEvery, m.retryMin = time.Millisecond, 10*time.Millisecond
 	m.searchTimeout, m.nickServTimeout = 2*time.Second, 2*time.Second
 	t.Cleanup(m.Close)
@@ -256,6 +257,44 @@ func TestSearchUnanswered(t *testing.T) {
 	_, err := m.Search(testContext(t), source(srv), "x")
 	if err == nil || !strings.Contains(err.Error(), "did not answer") {
 		t.Fatalf("Search = %v", err)
+	}
+}
+
+func TestFirstSearchWaitsAfterJoining(t *testing.T) {
+	srv := irctest.Start(t, irctest.Config{})
+	m, src := newTestManager(t), source(srv)
+	m.SearchSettle = time.Second
+	src.SearchDelay = 0 // only the wait after joining is timed
+	search := func() time.Duration {
+		start := time.Now()
+		if _, err := m.Search(testContext(t), src, "x"); err != nil {
+			t.Fatal(err)
+		}
+		return time.Since(start)
+	}
+	if d := search(); d < m.SearchSettle {
+		t.Errorf("first search took %v, want at least %v", d, m.SearchSettle)
+	}
+	if d := search(); d >= m.SearchSettle {
+		t.Errorf("settled connection took %v", d)
+	}
+	s := m.slot(src.IndexerID).session
+	srv.Kick()
+	waitFor(t, "the kick", func() bool { return !s.isJoined() })
+	if d := search(); d < m.SearchSettle {
+		t.Errorf("search after rejoining took %v, want at least %v", d, m.SearchSettle)
+	}
+
+	// Giving up while waiting sends nothing.
+	m.SearchSettle = time.Hour
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	sent := len(srv.Received())
+	if _, err := m.Search(ctx, src, "x"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("cancelled: %v", err)
+	}
+	if got := srv.Received()[sent:]; slices.ContainsFunc(got, func(l string) bool { return strings.HasPrefix(l, "PRIVMSG") }) {
+		t.Errorf("sent after giving up: %q", got)
 	}
 }
 

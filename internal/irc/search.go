@@ -57,7 +57,8 @@ func (w *searchWait) deliver(r searchReply) {
 
 // Search asks the channel's search bot and returns the files it lists that are
 // served by a bot currently in the channel. Searches of one indexer run one at
-// a time, at least its search delay apart.
+// a time, at least its search delay apart, and not before SearchSettle has
+// passed since the channel was joined.
 func (m *Manager) Search(ctx context.Context, src Source, query string) ([]model.Release, error) {
 	query = oneLine(query, maxQueryBytes)
 	if query == "" {
@@ -88,6 +89,9 @@ func (m *Manager) Search(ctx context.Context, src Source, query string) ([]model
 		return nil, err
 	}
 	defer s.release()
+	if err := s.settle(ctx, m.SearchSettle); err != nil {
+		return nil, err
+	}
 
 	w := &searchWait{bot: fold(bot), query: parser.Squash(query), abandoned: sl.abandoned, reply: make(chan searchReply, 1)}
 	s.mu.Lock()

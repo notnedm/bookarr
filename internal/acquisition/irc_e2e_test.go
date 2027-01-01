@@ -39,6 +39,7 @@ func TestIRCQueueMessage(t *testing.T) {
 	srv := irctest.Start(t, irctest.Config{Files: []irctest.File{{Bot: "Shelf", Name: file, Behavior: irctest.Silent, Notice: "position 3"}}})
 	m := irc.NewManager(slog.New(slog.DiscardHandler), "test")
 	t.Cleanup(m.Close)
+	m.SearchSettle = 0
 	f.s.IRC = m
 	src := srv.Source()
 	source := f.indexer(store.Indexer{Name: "books", Kind: "irc", Categories: []int{7000}, IRC: &src})
@@ -75,6 +76,7 @@ func TestIRCEndToEnd(t *testing.T) {
 	srv := irctest.Start(t, irctest.Config{Files: []irctest.File{{Bot: "Shelf", Name: file, Data: []byte("epub bytes")}}})
 	m := irc.NewManager(slog.New(slog.DiscardHandler), "test")
 	t.Cleanup(m.Close)
+	m.SearchSettle = 0
 	f.s.IRC = m
 
 	src := srv.Source()
