@@ -30,6 +30,7 @@ const NEW_IRC: IRCSource = {
   server: '',
   port: IRC_PORT.tls,
   tls: true,
+  tlsSkipVerify: false,
   nick: '',
   auth: 'none',
   account: '',
@@ -158,9 +159,18 @@ function IRCFields({ value, isNew, onChange }: { value: IRCSource; isNew: boolea
           const tls = e.target.checked
           // Follow the conventional port unless another one was entered.
           const [previous, next] = tls ? [IRC_PORT.plain, IRC_PORT.tls] : [IRC_PORT.tls, IRC_PORT.plain]
-          set({ tls, port: value.port === previous ? next : value.port })
+          set({ tls, tlsSkipVerify: tls && value.tlsSkipVerify, port: value.port === previous ? next : value.port })
         }}
       />
+      {value.tls && (
+        <Checkbox
+          className="sm:col-span-2"
+          label="Skip certificate check"
+          description="For networks with self-signed certificates. The connection stays encrypted, but Bookarr cannot tell it is talking to the real server."
+          checked={value.tlsSkipVerify}
+          onChange={(e) => set({ tlsSkipVerify: e.target.checked })}
+        />
+      )}
       <Field label="Nick" hint={isNew ? 'Empty picks a random one.' : undefined}>
         <TextInput required={!isNew} autoComplete="off" value={value.nick} onChange={(e) => set({ nick: e.target.value })} />
       </Field>

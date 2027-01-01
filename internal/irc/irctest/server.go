@@ -7,10 +7,17 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"slices"
 	"strconv"
@@ -62,6 +69,9 @@ type Config struct {
 	Offline []string
 	// MuteSearch leaves searches unanswered.
 	MuteSearch bool
+	// TLS serves a self-signed certificate that names no host, as some
+	// networks do.
+	TLS bool
 }
 
 // Server is a running fake network.
@@ -104,6 +114,9 @@ func Start(t testing.TB, cfg Config) *Server {
 	if err != nil {
 		t.Fatalf("irctest: %v", err)
 	}
+	if cfg.TLS {
+		ln = tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{selfSigned(t)}})
+	}
 	s := &Server{cfg: cfg, ln: ln, done: make(chan struct{}), clients: map[*conn]struct{}{}, conns: map[io.Closer]struct{}{}}
 	s.wg.Add(1)
 	go s.accept()
@@ -115,10 +128,32 @@ func Start(t testing.TB, cfg Config) *Server {
 // authentication; the server password and channel key are filled in.
 func (s *Server) Source() model.IRCSource {
 	return model.IRCSource{
-		Server: "127.0.0.1", Port: s.ln.Addr().(*net.TCPAddr).Port, Nick: "tester",
+		Server: "127.0.0.1", Port: s.ln.Addr().(*net.TCPAddr).Port, TLS: s.cfg.TLS, Nick: "tester",
 		Auth: model.IRCAuthNone, ServerPassword: s.cfg.ServerPassword,
 		Channel: s.cfg.Channel, ChannelKey: s.cfg.ChannelKey, SearchBot: s.cfg.SearchBot, SearchDelay: 1,
 	}
+}
+
+// selfSigned returns a certificate signed by its own key with only a common
+// name, no subject alternative names.
+func selfSigned(t testing.TB) tls.Certificate {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("irctest: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "irc.example.net"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("irctest: %v", err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }
 
 // Close stops the server and waits for its goroutines.

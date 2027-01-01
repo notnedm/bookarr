@@ -82,7 +82,8 @@ func (m *Manager) connect(ctx context.Context, src model.IRCSource) (*session, e
 	var nc net.Conn
 	var err error
 	if src.TLS {
-		nc, err = (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{ServerName: src.Server, MinVersion: tls.VersionTLS12}}).DialContext(ctx, "tcp", address)
+		cfg := &tls.Config{ServerName: src.Server, MinVersion: tls.VersionTLS12, InsecureSkipVerify: src.TLSSkipVerify}
+		nc, err = (&tls.Dialer{NetDialer: dialer, Config: cfg}).DialContext(ctx, "tcp", address)
 	} else {
 		nc, err = dialer.DialContext(ctx, "tcp", address)
 	}

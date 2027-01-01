@@ -46,6 +46,7 @@ func prepareIndexer(row *store.Indexer, old *store.Indexer) {
 	src.Server, src.Nick = strings.TrimSpace(src.Server), strings.TrimSpace(src.Nick)
 	src.Account, src.Channel = strings.TrimSpace(src.Account), strings.TrimSpace(src.Channel)
 	src.SearchBot = strings.TrimSpace(src.SearchBot)
+	src.TLSSkipVerify = src.TLS && src.TLSSkipVerify
 	if src.Port == 0 {
 		src.Port = 6667
 		if src.TLS {

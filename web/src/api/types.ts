@@ -468,6 +468,8 @@ export interface IRCSource {
   server: string
   port: number
   tls: boolean
+  /** Accept any server certificate; only applies with TLS. */
+  tlsSkipVerify: boolean
   nick: string
   auth: IRCAuth
   /** NickServ or SASL account; empty means the nick. */
