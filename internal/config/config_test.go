@@ -148,6 +148,36 @@ func TestLoadDownloadClients(t *testing.T) {
 	}
 }
 
+func TestLoadIRCClient(t *testing.T) {
+	const block = "BOOKARR__DOWNLOADCLIENTS__IRC__"
+	setenv(t, map[string]string{block + "KIND": "IRC", block + "DOWNLOADDIR": "/data/irc/"})
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.DownloadClient{{Name: "IRC", Kind: "irc", DownloadDir: "/data/irc", Label: "bookarr", Priority: 1,
+		Enabled: true, RemoveOnImport: true, ManagedBy: "env", EnvKey: "IRC"}}
+	if !slices.Equal(c.Env.DownloadClients, want) || len(c.Warnings) != 0 {
+		t.Fatalf("clients = %+v, warnings %q", c.Env.DownloadClients, c.Warnings)
+	}
+
+	for field, value := range map[string]string{
+		"DOWNLOADDIR": "relative", "HOST": "h", "PORT": "6667", "USETLS": "false", "URLBASE": "/x", "USERNAME": "u",
+		"PASSWORD": "p", "APIKEY": "k", "LABEL": "l", "REMOTEPATH": "/r", "LOCALPATH": "/l",
+	} {
+		vars := map[string]string{block + "KIND": "irc", block + "DOWNLOADDIR": "/data/irc"}
+		vars[block+field] = value
+		setenv(t, vars)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), block+field) {
+			t.Errorf("%s=%q: Load() = %v", field, value, err)
+		}
+	}
+	setenv(t, map[string]string{block + "KIND": "irc"})
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), block+"DOWNLOADDIR") {
+		t.Errorf("without DOWNLOADDIR: Load() = %v", err)
+	}
+}
+
 func TestLoadErrorsNameTheVariable(t *testing.T) {
 	for _, tc := range []struct {
 		want string

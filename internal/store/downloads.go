@@ -22,6 +22,7 @@ type Download struct {
 	Progress         float64              // 0..1
 	ETASeconds       int64
 	Error            string
+	Message          string // what a queued download waits for; not an error
 	AddedAt          time.Time
 	UpdatedAt        time.Time
 	ImportedAt       *time.Time
@@ -30,7 +31,7 @@ type Download struct {
 }
 
 const downloadCols = `id, COALESCE(media_id,0), COALESCE(download_client_id,0), client_item_id, release_title, indexer, guid,
-	protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source, info_url`
+	protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source, info_url, message`
 
 // activeDownload matches downloads that are still being worked on.
 const activeDownload = `status NOT IN ('imported','failed')`
@@ -38,7 +39,7 @@ const activeDownload = `status NOT IN ('imported','failed')`
 func scanDownload(r scanner, d *Download) error {
 	return r.Scan(&d.ID, &d.MediaID, &d.DownloadClientID, &d.ClientItemID, &d.ReleaseTitle, &d.Indexer, &d.GUID,
 		&d.Protocol, &d.Size, &d.Status, &d.Progress, &d.ETASeconds, &d.Error,
-		timeCol{&d.AddedAt}, timeCol{&d.UpdatedAt}, nullTimeCol{&d.ImportedAt}, &d.Source, &d.InfoURL)
+		timeCol{&d.AddedAt}, timeCol{&d.UpdatedAt}, nullTimeCol{&d.ImportedAt}, &d.Source, &d.InfoURL, &d.Message)
 }
 
 // CreateDownload inserts d and sets its ID and timestamps.
@@ -52,11 +53,12 @@ func (s *Store) CreateDownload(ctx context.Context, d *Download) error {
 	stamp(&d.AddedAt)
 	d.UpdatedAt = d.AddedAt
 	id, err := insert(ctx, s.DB, `INSERT INTO downloads(media_id, download_client_id, client_item_id, release_title, indexer,
-			guid, protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source, info_url)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			guid, protocol, size, status, progress, eta_seconds, error, added_at, updated_at, imported_at, source, info_url,
+			message)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		nullID(d.MediaID), nullID(d.DownloadClientID), d.ClientItemID, d.ReleaseTitle, d.Indexer, d.GUID, d.Protocol,
 		d.Size, d.Status, d.Progress, d.ETASeconds, d.Error, formatTime(d.AddedAt), formatTime(d.UpdatedAt),
-		formatTimePtr(d.ImportedAt), d.Source, d.InfoURL)
+		formatTimePtr(d.ImportedAt), d.Source, d.InfoURL, d.Message)
 	d.ID = id
 	return err
 }
@@ -116,9 +118,9 @@ func (s *Store) ActiveDownloadsByMediaIDs(ctx context.Context, mediaIDs []int64)
 func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
 	d.UpdatedAt = now()
 	return exec1(ctx, s.DB, `UPDATE downloads SET media_id=?, download_client_id=?, client_item_id=?, size=?, status=?,
-			progress=?, eta_seconds=?, error=?, updated_at=?, imported_at=? WHERE id=?`,
+			progress=?, eta_seconds=?, error=?, message=?, updated_at=?, imported_at=? WHERE id=?`,
 		nullID(d.MediaID), nullID(d.DownloadClientID), d.ClientItemID, d.Size, d.Status, d.Progress, d.ETASeconds,
-		d.Error, formatTime(d.UpdatedAt), formatTimePtr(d.ImportedAt), d.ID)
+		d.Error, d.Message, formatTime(d.UpdatedAt), formatTimePtr(d.ImportedAt), d.ID)
 }
 
 // DeleteDownload removes a download record. Removing a failed one also drops

@@ -114,7 +114,10 @@ function Releases({ path, onClose }: Pick<ReleasesModalProps, 'path' | 'onClose'
                       )}
                     </div>
                   </Td>
-                  <Td className={dim}>{release.indexer}</Td>
+                  <Td className={dim}>
+                    {release.indexer}
+                    {release.bot && <span className="text-gray-400"> · {release.bot}</span>}
+                  </Td>
                   <Td className={`whitespace-nowrap ${dim}`}>{formatBytes(release.size)}</Td>
                   <Td className={dim}>{release.protocol === 'torrent' ? release.seeders : '—'}</Td>
                   <Td className={dim}>{release.format?.toUpperCase() || '—'}</Td>

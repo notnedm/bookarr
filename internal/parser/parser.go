@@ -94,6 +94,17 @@ type token struct {
 	bracketed bool
 }
 
+// Squash reduces s to its lowercase letters and digits, for comparing titles
+// and queries that differ in spacing and punctuation.
+func Squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
 func tokenize(s string) []token {
 	var (
 		out   []token

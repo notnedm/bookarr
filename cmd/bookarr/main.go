@@ -24,6 +24,7 @@ import (
 	"github.com/notnedm/bookarr/internal/db"
 	"github.com/notnedm/bookarr/internal/events"
 	"github.com/notnedm/bookarr/internal/imagecache"
+	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/jobs"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/metadata"
@@ -118,6 +119,10 @@ func run() error {
 	}
 	acq := acquisition.New(st, lib, hc, logger)
 	acq.Events = hub
+	ircManager := irc.NewManager(logger, version)
+	// Runs once the server and scheduler have stopped, before the database closes.
+	defer ircManager.Close()
+	acq.IRC = ircManager
 	notifier := notify.New(st, hc, logger)
 	lib.Sender, acq.Sender = notifier, notifier
 	notifier.Start()
@@ -134,7 +139,7 @@ func run() error {
 	apiServer := api.New(api.Deps{
 		Store: st, Config: cfg, Logger: logger, HTTPClient: hc, Jobs: scheduler,
 		Metadata: meta, Plex: plexClient, Library: lib, Acquisition: acq, Prowlarr: prowlarr,
-		Events: hub, Images: images, Notify: notifier, Version: version,
+		IRC: ircManager, Events: hub, Images: images, Notify: notifier, Version: version,
 		Commit: commit[:min(len(commit), 7)], StartedAt: startedAt,
 	})
 	server := &http.Server{

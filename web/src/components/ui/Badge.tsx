@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { DownloadStatus, MediaStatus, MediaType, Protocol, RequestStatus } from '../../api/types'
 
-export type BadgeColor = 'gray' | 'green' | 'indigo' | 'yellow' | 'red' | 'sky' | 'purple' | 'amber'
+export type BadgeColor = 'gray' | 'green' | 'indigo' | 'yellow' | 'red' | 'sky' | 'purple' | 'amber' | 'teal'
 
 const COLORS: Record<BadgeColor, string> = {
   gray: 'bg-gray-600 text-gray-100',
@@ -12,6 +12,7 @@ const COLORS: Record<BadgeColor, string> = {
   sky: 'bg-sky-600/80 text-white',
   purple: 'bg-purple-600/80 text-white',
   amber: 'bg-[#e5a00d] text-gray-900',
+  teal: 'bg-teal-600/80 text-white',
 }
 
 export function Badge({ color = 'gray', className = '', children }: { color?: BadgeColor; className?: string; children: ReactNode }) {
@@ -48,8 +49,15 @@ export function StatusBadge({ status, className }: { status: MediaStatus | Reque
   )
 }
 
+const PROTOCOLS: Record<Protocol, [string, BadgeColor]> = {
+  torrent: ['Torrent', 'gray'],
+  usenet: ['Usenet', 'indigo'],
+  irc: ['IRC', 'teal'],
+}
+
 export function ProtocolPill({ protocol }: { protocol: Protocol }) {
-  return protocol === 'usenet' ? <Badge color="indigo">Usenet</Badge> : <Badge>Torrent</Badge>
+  const [label, color] = PROTOCOLS[protocol]
+  return <Badge color={color}>{label}</Badge>
 }
 
 export function MediaPill({ type, className = '' }: { type: MediaType; className?: string }) {

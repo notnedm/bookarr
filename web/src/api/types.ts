@@ -6,7 +6,7 @@ export const MEDIA_TYPES: readonly MediaType[] = ['ebook', 'audiobook']
 
 export const MEDIA_LABELS: Record<MediaType, string> = { ebook: 'Ebook', audiobook: 'Audiobook' }
 
-export type Protocol = 'torrent' | 'usenet'
+export type Protocol = 'torrent' | 'usenet' | 'irc'
 
 export interface AuthorRef {
   foreignId?: string
@@ -86,6 +86,8 @@ export interface Release {
   protocol: Protocol
   publishDate: string
   categories?: number[]
+  /** IRC nick that serves the file; IRC releases only. */
+  bot?: string
 }
 
 export const Permission = {
@@ -308,6 +310,8 @@ export interface DownloadDTO {
   progress: number
   etaSeconds?: number
   error?: string
+  /** What a queued download waits for, such as its place in an IRC bot's queue. */
+  message?: string
   addedAt: string
 }
 
@@ -457,15 +461,41 @@ export interface PlexServer {
   owned: boolean
 }
 
+export type IRCAuth = 'none' | 'nickserv' | 'sasl'
+
+/** How an IRC indexer reaches its channel (§23). Secrets come back masked. */
+export interface IRCSource {
+  server: string
+  port: number
+  tls: boolean
+  nick: string
+  auth: IRCAuth
+  /** NickServ or SASL account; empty means the nick. */
+  account: string
+  password: string
+  serverPassword: string
+  channel: string
+  channelKey: string
+  /** Searches are sent as "@<searchBot> <query>". */
+  searchBot: string
+  /** Seconds between searches, 10-600. */
+  searchDelay: number
+}
+
 export interface Indexer {
   id: number
   name: string
-  kind: 'prowlarr' | 'torznab' | 'newznab'
+  kind: 'prowlarr' | 'torznab' | 'newznab' | 'irc'
+  /** For IRC indexers: derived, read-only "ircs://server:port/#channel". */
   baseUrl: string
   apiKey: string
   categories: number[] | null
   enabled: boolean
   priority: number
+  /** Download client this indexer's releases must use; 0 = any client of the release's protocol. */
+  downloadClientId: number
+  /** Set for kind "irc" only. */
+  irc?: IRCSource
   managedBy?: '' | 'prowlarr'
   prowlarrId?: number
 }
@@ -475,7 +505,8 @@ export const isUsenetKind = (kind: DownloadClient['kind']) => kind === 'sabnzbd'
 export interface DownloadClient {
   id: number
   name: string
-  kind: 'transmission' | 'qbittorrent' | 'sabnzbd' | 'nzbget'
+  /** "irc" is Bookarr's built-in DCC receiver: only name, downloadDir, priority, removeOnImport and enabled apply. */
+  kind: 'transmission' | 'qbittorrent' | 'sabnzbd' | 'nzbget' | 'irc'
   host: string
   port: number
   useTls: boolean

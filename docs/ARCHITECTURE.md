@@ -46,6 +46,8 @@ internal/metadata/           Open Library, Google Books, Hardcover, Audible/Audn
 internal/indexer/            Prowlarr + Torznab/Newznab search clients
 internal/parser/             release-title parsing + release scoring against a profile
 internal/downloadclient/     Transmission + qBittorrent clients, torrent/magnet helpers
+internal/irc/                IRC connections, channel search, DCC receiver (§23)
+internal/notify/             outgoing notifications
 internal/plex/               plex.tv PIN auth, user, servers, shared users
 internal/library/            naming, import (hardlink/copy/move), scanning, file serving, add/refresh books
 internal/acquisition/        search → decide → grab → track queue → hand to library import
@@ -368,7 +370,7 @@ with `POST /users` before anyone has signed in becomes the owner.
 | GET/PUT /settings/conversion | MANAGE_SETTINGS | section JSON; GET and PUT also return read-only `detectedPath`, `version` (empty when calibre is not found) |
 | POST /settings/conversion/test | MANAGE_SETTINGS | `{ebookConvertPath}` → `{path, version}` or 400 |
 | GET /settings/plex · PUT /settings/plex `{machineId}` · GET /settings/plex/servers | MANAGE_SETTINGS | |
-| GET/POST /settings/indexers · PUT/DELETE /settings/indexers/{id} · POST /settings/indexers/test | MANAGE_SETTINGS | indexer JSON `{id,name,kind,baseUrl,apiKey,categories,enabled,priority}` |
+| GET/POST /settings/indexers · PUT/DELETE /settings/indexers/{id} · POST /settings/indexers/test | MANAGE_SETTINGS | indexer JSON `{id,name,kind,baseUrl,apiKey,categories,enabled,priority,downloadClientId,irc?}` (`irc` for kind `irc` only, its secrets masked; §23.2) |
 | GET/POST /settings/download-clients · PUT/DELETE /settings/download-clients/{id} · POST /settings/download-clients/test | MANAGE_SETTINGS | `{id,name,kind,host,port,useTls,urlBase,username,password,label,downloadDir,remotePath,localPath,enabled,priority,removeOnImport}` |
 | GET/POST /settings/quality-profiles · PUT/DELETE /settings/quality-profiles/{id} | MANAGE_SETTINGS | `{id,name,mediaType,formats,cutoffFormat,minBitrateKbps,languages,minSizeMb,maxSizeMb,rejectAbridged,upgradeAllowed,isDefault}` |
 | GET/POST /settings/root-folders · DELETE /settings/root-folders/{id} | MANAGE_SETTINGS | `{id,path,mediaType,isDefault,freeSpace,accessible}` |
@@ -408,7 +410,7 @@ request (pending) ──approve──▶ library.AddBook (book_media monitored, 
         │                                 │ searchOnApprove
         ▼                                 ▼
   auto-approve perms              acquisition.AutoSearch
-                                          │ best accepted release (score, seeders)
+                                          │ best accepted release (score, indexer priority, seeders)
                                           ▼
                      downloadclient.Add (label "bookarr") ─▶ downloads row (queued), media status downloading
                                           │ job "queue" every 30 s
@@ -485,7 +487,7 @@ read-only (only `enabled` may be toggled for clients).
 | Variables | Effect |
 |---|---|
 | `BOOKARR__ROOTFOLDERS__EBOOK`, `BOOKARR__ROOTFOLDERS__AUDIOBOOK` | ensure a root folder at that absolute path (created on disk if missing); becomes the default for its media type when none is default; an env root folder whose variable was removed becomes user-managed (never deleted). |
-| `BOOKARR__DOWNLOADCLIENTS__<ID>__KIND` (transmission\|qbittorrent\|sabnzbd\|nzbget; presence enables block `<ID>`, `[A-Z0-9]+`, e.g. `TRANSMISSION`, `SABNZBD`), `__NAME` (default by kind: "Transmission"/"qBittorrent"/"SABnzbd"/"NZBGet"), `__HOST`, `__PORT` (9091/8080/8080/6789), `__USETLS`, `__URLBASE`, `__USERNAME`, `__PASSWORD`, `__APIKEY` (SABnzbd), `__LABEL` (label/category, `bookarr`), `__DOWNLOADDIR`, `__REMOTEPATH`, `__LOCALPATH`, `__PRIORITY` (1), `__REMOVEONIMPORT` (false) | upsert one env-managed client per `<ID>` (keyed by `download_clients.env_key` = `<ID>`); env clients whose `<ID>` disappeared are deleted. Replaces the old single `BOOKARR__DOWNLOADCLIENT__*` block. API JSON exposes `managedBy: "env"` and `envKey`. |
+| `BOOKARR__DOWNLOADCLIENTS__<ID>__KIND` (transmission\|qbittorrent\|sabnzbd\|nzbget\|irc; `irc` takes only the variables of §23.1; presence enables block `<ID>`, `[A-Z0-9]+`, e.g. `TRANSMISSION`, `SABNZBD`), `__NAME` (default by kind: "Transmission"/"qBittorrent"/"SABnzbd"/"NZBGet"), `__HOST`, `__PORT` (9091/8080/8080/6789), `__USETLS`, `__URLBASE`, `__USERNAME`, `__PASSWORD`, `__APIKEY` (SABnzbd), `__LABEL` (label/category, `bookarr`), `__DOWNLOADDIR`, `__REMOTEPATH`, `__LOCALPATH`, `__PRIORITY` (1), `__REMOVEONIMPORT` (false) | upsert one env-managed client per `<ID>` (keyed by `download_clients.env_key` = `<ID>`); env clients whose `<ID>` disappeared are deleted. Replaces the old single `BOOKARR__DOWNLOADCLIENT__*` block. API JSON exposes `managedBy: "env"` and `envKey`. |
 
 ## 11. Prowlarr sync (`internal/prowlarrsync`)
 
@@ -786,3 +788,54 @@ A Kobo whose `api_endpoint` is `<base>/kobo/<token>` syncs the library with its 
 - **Library**: every ebook with an `epub` file; a `.kepub.epub` is preferred, then the largest. A book's UUID derives from its foreign id.
 - **Sync**: `kobo_books` records what each device was told. The `x-kobo-synctoken` `bookarr.<n>` acknowledges batch `n`; anything sent in a later batch is sent again, and a request without such a token resets the device's rows. Batches hold 100 books, with `x-kobo-sync: continue` while more remain. Changed files or metadata → `ChangedEntitlement`; gone from the library → `ChangedEntitlement` with `IsRemoved`; deleted on the device → not sent again.
 - **Downloads**: converted to KEPUB per request into a temporary file (at most 2 conversions at once, no cache). They are not written to `download_events`.
+
+## 23. IRC sources (migration 0014)
+
+An IRC indexer is one channel on one network that answers `@<bot> <query>` searches with a DCC file of `!Bot file` lines, and serves each file over DCC when its line is sent to the channel (the common IRC ebook convention). Bookarr talks IRC and DCC itself (`internal/irc`, standard library only); no external client is involved.
+
+### 23.1 Model and storage
+
+- `indexers.kind = 'irc'`, settings in `indexers.irc` (JSON `model.IRCSource`); `base_url` is derived on save as `ircs://server:port/#channel` (`irc://` without TLS), `api_key` is `''`. Default categories `[7000, 7020]`; an IRC indexer is searched for a media type only when its categories hold one of that type's (7000–7999 ebook, 3030 audiobook).
+- `indexers.download_client_id` (any kind, NULL = any; no foreign key, so deleting the client leaves releases rejected rather than free to use any): releases of that indexer must use that client. Valid targets by indexer kind: torznab → torrent client, newznab → usenet client, irc → `irc` client, prowlarr → torrent or usenet client. Prowlarr-managed indexers may change it, like `enabled` and `priority`; Prowlarr sync keeps it.
+- `download_clients.kind = 'irc'`: Bookarr's built-in DCC receiver. Only `name`, `download_dir` (absolute, required, on Bookarr's own filesystem), `priority`, `remove_on_import` (UI default on) and `enabled` apply; `host` is `''`, `port` `0`. Env: `BOOKARR__DOWNLOADCLIENTS__<ID>__KIND=irc` with `__NAME` (default "IRC"), `__DOWNLOADDIR` (required), `__PRIORITY`, `__REMOVEONIMPORT` (default true); `__HOST`/`__PORT`/`__USETLS`/`__URLBASE`/`__USERNAME`/`__PASSWORD`/`__APIKEY`/`__LABEL`/`__REMOTEPATH`/`__LOCALPATH` are rejected for it.
+- Releases: `protocol: "irc"`, `title` = file name, `bot` = serving nick, `downloadUrl` = request line (server side only; stripped from API results like every download link), `guid` = `irc:` + first 32 hex of SHA-256(`<indexerId>|<bot>|<file>`), `size` from `::INFO::`, no seeders. Downloads: `downloads.protocol = 'irc'`; `downloads.message` holds what a queued one waits for (`message` in the queue DTO, never `error`).
+- Each bot's copy of a file is its own release: de-duplication includes the bot, and the blocklist matches IRC releases by `guid` only.
+
+### 23.2 HTTP API
+
+- `Indexer` gains `downloadClientId` (0 = any) and, for kind `irc`, `irc: IRCSource`. `password`, `serverPassword` and `channelKey` are masked like `apiKey` and keep their stored value when sent back masked. `baseUrl` is ignored on write for IRC.
+- Validation (400): `server` a host name or IP (no scheme, path or port); `port` 1–65535 (default 6697 with TLS, 6667 without); `nick` and `searchBot` IRC nicks (`[A-Za-z[\]\\^_{|}][A-Za-z0-9[\]\\^_{|}-]{0,29}`; an empty nick on create becomes `bookarr` + 4 random digits); `channel` starts with `#` or `&`, no space, comma or control character; `auth` none|nickserv|sasl, `password` required unless none; `searchBot` default `search`; `searchDelay` 10–600, default 15; `downloadClientId` 0 or an existing client of a valid protocol (23.1).
+- `POST /api/v1/settings/indexers/test` for IRC connects, authenticates and joins the channel (30 s); errors name the step ("SASL login failed", "channel needs a key", …).
+- `POST /api/v1/settings/download-clients/test` for `irc` checks that `downloadDir` is absolute, exists (created if missing) and is writable.
+- Manual downloads ("Add download") never use an `irc` client.
+
+### 23.3 Acquisition
+
+- IRC indexers are queried through `irc.Manager.Search` with `"<title> <author>"`, at most 3 minutes; a multi-query search (series) sends only its first query to IRC indexers. Other indexers are unchanged.
+- Sorting: accepted first, then score (desc), then **indexer priority** (lower first), then seeders (desc).
+- Extra rejections: IRC release and no enabled `irc` client → "No IRC download client configured"; the indexer requires a client that is missing, disabled or of another protocol → "Needs download client <name>, which is disabled" (or "…which downloads <protocol>"); an IRC file ending in `.rar`, `.7z`, `.tar`, `.gz` or `.bz2` → "<EXT> archives can't be unpacked". The minimum-seeders rule applies to torrents only.
+- Grab: the indexer's required client when set (else `ErrNoClient` with the reason above), otherwise the first enabled client of the release's protocol by priority. IRC grabs send `AddRequest{IRC: &IRCRequest{…}}`.
+
+### 23.4 `internal/irc`
+
+```go
+func NewManager(logger *slog.Logger, version string) *Manager
+func (m *Manager) Close()                                    // disconnects; downloads resume from disk on next start
+func (m *Manager) Search(ctx, src Source, query string) ([]model.Release, error)
+func (m *Manager) Test(ctx, src Source) error
+func (m *Manager) Client(cfg ClientConfig) downloadclient.Client
+```
+
+**Connection** (one per IRC indexer, opened on demand, closed after 10 minutes without a search, pending request or transfer; reopened when the indexer's settings change): TCP or TLS (system roots, TLS ≥ 1.2, no skip-verify), `PASS` when `serverPassword` is set, `CAP LS 302`, SASL PLAIN when `auth = sasl` (`AUTHENTICATE`, 903 ok; 902/904/905/906/908 → "SASL login failed"), `CAP END`, `NICK`/`USER <nick> 0 * :Bookarr`. 433 → nick + `_`, at most 3 times. `auth = nickserv`: after 001 send `PRIVMSG NickServ :IDENTIFY <account> <password>` and wait up to 15 s for 900 or a NickServ notice containing "identified"/"recognized" (one containing "invalid"/"incorrect"/"denied" → "NickServ rejected the login"). Then `JOIN <channel> [key]`, joined on 366; 403/405/471/473/474/475/477 map to readable errors. A failed connect or join is remembered and returned to every search and download of the indexer for 30 s, or for 30 min when the server refused (SASL, NickServ, server password, nick, ban, or any join refusal but 471 full), so waiting downloads share one backoff instead of each logging in; changing the settings or a successful Test ends it. Answers `PING`, CTCP `VERSION` (`Bookarr <version>`), CTCP `PING` and `TIME`. Tracks channel members (353/366, JOIN, PART, QUIT, KICK, NICK); kicked → not joined, rejoined on next use. Sending: at most one line per second after a burst of 3; lines ≤ 510 bytes. Secrets (PASS, AUTHENTICATE, IDENTIFY) are never logged.
+
+**Search**: serialized per connection with at least `searchDelay` seconds between searches; sends `PRIVMSG <channel> :@<searchBot> <query>` (query: one line, control characters removed, ≤ 200 bytes). Answers from `searchBot` (case-insensitive): a DCC offer whose file name contains `_results_for` (≤ 16 MiB) → results; a notice containing "Sorry" → no results; nothing within 90 s → "search bot <bot> did not answer". The last 8 unanswered queries are remembered per indexer, and a late results file or notice that echoes one of them (letters and digits compared) rather than the current query is ignored; a reply echoing no query cannot be told apart and is taken. Results: `.zip` → first `.txt` inside; lines starting `!`; bot = first word without `!`; request line = text before ` ::INFO:: ` (whole line without it); file = request line after the bot; size from the `::INFO::` token (`712.3KB`, `1.2MB`, `1.1 GB`, `KiB`/`MiB`/`GiB`). Lines from bots not in the channel are dropped; at most 5000 results.
+
+**DCC** (`\x01DCC SEND <file|"file"> <ip> <port> <size>[ <token>]\x01`, IP as a 32-bit decimal, dotted IPv4 or IPv6): accepted only from the search bot during a search (results) or from a bot with a pending request whose file name matches (case-insensitive; spaces and underscores equal); anything else is ignored. The offered address must be public unless the IRC server itself resolves to a loopback or private address. Port 0 (passive DCC) → "the bot asked for passive DCC, which Bookarr does not support". Connect timeout 30 s, read idle timeout 2 minutes, a 4-byte big-endian acknowledgement (bytes received mod 2³²) after each read, at most 8 GiB, short transfer → error. File names are reduced to a base name (no separators, control characters, `.` or `..`), written as `<name>.part` and renamed when complete.
+
+**Download client** (`Client(cfg)`): `Add` needs `req.IRC`; the bot must be in the channel ("<bot> is offline"). It creates `<downloadDir>/<id>/` (`id`: 16 random hex) with `state.json` (`indexerId`, `bot`, `line`, `file`, `size`, `status` requested|downloading|completed|failed, `error`, `message`, `addedAt`), sends the request line to the channel, and waits up to 3 hours for the offer ("<bot> didn't send the file within 3 hours"). A request identical to a pending one (same bot and file) is held until that one is offered or dropped, since a bot sends one offer per line. Notices from the bot meanwhile become the item's message (control codes stripped, ≤ 200 characters): one naming a requested file goes to it, one naming none to the newest request. One containing "try another server" fails the item with its text, but only when it names the file or is the bot's sole pending request. The payload goes to `<id>/content/`; a `.zip` is extracted there (zip-slip safe, file list ≤ 8 MiB, ≤ 10 000 entries, ≤ 8 GiB; `Remove` interrupts it) and deleted. Item mapping: requested → `queued` with `Error` = message (e.g. queue position), downloading → `downloading` with progress, size and ETA from the transfer rate, completed → `completed`, progress 1, `ContentPath` = `<id>/content`, failed → `error`. `Items`/`Lookup` read every item directory; an item that is requested or downloading on disk but not in memory (after a restart) is requested again. `Remove` stops the item; `deleteData` deletes its directory, otherwise only `state.json` goes. `Test` checks the directory as in 23.2.
+
+### 23.5 UI
+
+- Indexers: type "IRC" shows Server, Port, TLS, Nick, Authentication (None / NickServ / SASL; account, password), Server password, Channel, Channel key, Search bot, Search delay, plus Priority, "Search for" (Ebooks / Audiobooks checkboxes, at least one, stored as categories 7000+7020 and 3030; no category field) and Enabled. Every indexer, Prowlarr ones included, has "Download client: Any" or a compatible client. The list summary of an IRC indexer is `server · #channel`.
+- Download clients: type "IRC (built-in)" shows Name, Download folder, Priority, Remove on import (default on) and Enabled.
+- Interactive search and queue show an "IRC" protocol pill; IRC releases show the bot; a queued IRC download shows its `message` in grey, not as an error. A required client that is incompatible or deleted stays selected and labelled so.

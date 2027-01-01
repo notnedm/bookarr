@@ -207,7 +207,7 @@ func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.Med
 			queries = append(queries, indexer.SearchQuery{Title: title, Author: author, MediaType: mt})
 		}
 	}
-	releases, err := s.queryIndexers(ctx, queries...)
+	releases, err := s.queryIndexers(ctx, rules.indexers, queries...)
 	if err != nil {
 		return nil, err
 	}
@@ -302,6 +302,7 @@ func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.Med
 			compareAccepted(a, b),
 			cmp.Compare(missingCovered[releaseKey{b.IndexerID, b.GUID}], missingCovered[releaseKey{a.IndexerID, a.GUID}]),
 			cmp.Compare(b.Score, a.Score),
+			cmp.Compare(rules.priority(a.IndexerID), rules.priority(b.IndexerID)),
 			cmp.Compare(b.Seeders, a.Seeders),
 		)
 	})

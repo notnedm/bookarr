@@ -72,15 +72,45 @@
 
 <section id="indexers">
 <h2>Indexers</h2>
-<p>Add Torznab or Newznab indexers by hand when you do not use Prowlarr.</p>
-<ul><li>Base URL, API key, categories and priority (lower is preferred).</li><li>Indexers synced from Prowlarr are managed there; only enabled and priority change here.</li></ul>
+<p>Add Torznab, Newznab or IRC indexers by hand. Prowlarr imports Torznab and Newznab indexers for you.</p>
+<ul><li>Torznab and Newznab need a base URL and API key.</li><li>Every indexer has categories (for IRC, the <strong>Search for</strong> choice), a <strong>Priority</strong> (lower is preferred; it breaks ties between equally good releases) and a <strong>Download client</strong>.</li><li><strong>Download client</strong>: <strong>Any</strong>, or one client that this indexer's releases must use. Torznab takes a torrent client, Newznab a usenet client, IRC an IRC client, Prowlarr either torrent or usenet. If that client is disabled or deleted, the releases are rejected until you choose another.</li><li>Indexers synced from Prowlarr are managed there; only enabled, priority and download client change here.</li></ul>
+
+<h3 id="irc-indexer">Add an IRC indexer</h3>
+<p>An IRC indexer is one channel with a search bot that answers <code>@search</code> with a list of files. Only use sources you have the right to download from.</p>
+<ol><li>Under <a href="#download-clients">Download Clients</a>, add an <strong>IRC (built-in)</strong> client.</li><li>Under Indexers, add an indexer with type <strong>IRC</strong>.</li><li>Enter the server, such as <code>irc.example.net</code>, and the channel, such as <code>#books</code>.</li><li>Fill in the login fields the network or channel asks for.</li><li>Select <strong>Test</strong>. It connects, signs in and joins the channel, and names the step that fails.</li><li>Save.</li></ol>
+<div class="table">
+<table>
+<caption>IRC indexer fields</caption>
+<thead><tr><th scope="col">Field</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">Server</th><td>Host name or IP address only, without <code>irc://</code> or a port</td></tr>
+<tr><th scope="row">Port and TLS</th><td>Usually 6697 with TLS, 6667 without. TLS needs a certificate your system trusts.</td></tr>
+<tr><th scope="row">Nick</th><td>Bookarr's name on the network. Left empty on a new indexer, it becomes <code>bookarr</code> and 4 digits.</td></tr>
+<tr><th scope="row">Authentication</th><td><strong>None</strong>, <strong>NickServ</strong> (identifies after connecting) or <strong>SASL</strong> (signs in while connecting)</td></tr>
+<tr><th scope="row">Account and password</th><td>For NickServ or SASL; the password is required. An empty account uses the nick.</td></tr>
+<tr><th scope="row">Server password</th><td>Only for servers that require one to connect</td></tr>
+<tr><th scope="row">Channel</th><td>Starts with <code>#</code> or <code>&amp;</code></td></tr>
+<tr><th scope="row">Channel key</th><td>The channel's password, if it has one</td></tr>
+<tr><th scope="row">Search bot</th><td>Bookarr searches with <code>@&lt;bot&gt; title author</code>; default <code>search</code></td></tr>
+<tr><th scope="row">Search delay</th><td>Seconds between searches, 10 to 600; default 15. Follow the channel's rules.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Under <strong>Search for</strong>, choose <strong>Ebooks</strong>, <strong>Audiobooks</strong> or both. New IRC indexers search for ebooks only.</p>
+<p>IRC limits:</p>
+<ul><li>Bookarr connects to the address the bot sends, so the bot must be reachable from Bookarr's server.</li><li>Passive DCC is not supported.</li><li>RAR, 7z, tar, gz and bz2 archives are not unpacked; those releases are rejected. ZIP files work.</li><li>A search can take a few minutes. A series search sends only its first query to IRC.</li></ul>
 
 </section>
 
 <section id="download-clients">
 <h2>Download Clients</h2>
-<p>Add Transmission, qBittorrent, SABnzbd or NZBGet, then Test.</p>
-<ul><li>A release goes to the enabled client of its protocol with the lowest priority.</li><li>Downloads carry the <code>bookarr</code> label or category.</li><li><strong>Remote path</strong> and <strong>Local path</strong> translate paths between hosts.</li><li><strong>Remove on import</strong> cleans up finished downloads.</li></ul>
+<p>Add Transmission, qBittorrent, SABnzbd, NZBGet or the built-in IRC client, then Test.</p>
+<ul><li>A release goes to the client its indexer names, or else to the enabled client of its protocol with the lowest priority.</li><li>Transmission, qBittorrent, SABnzbd and NZBGet downloads carry the <code>bookarr</code> label or category.</li><li>For those clients, <strong>Remote path</strong> and <strong>Local path</strong> translate paths between hosts.</li><li><strong>Remove on import</strong> cleans up finished downloads.</li></ul>
+
+<h3 id="irc-client">IRC (built-in)</h3>
+<p>Bookarr receives the files itself, so there is nothing else to install.</p>
+<ol><li>Add a client with type <strong>IRC (built-in)</strong>.</li><li>Set <strong>Download folder</strong> to an absolute path on Bookarr's own filesystem, such as <code>/data/downloads/irc</code>. Bookarr creates it if missing.</li><li>Leave <strong>Remove on import</strong> on to delete finished downloads after import.</li><li>Select <strong>Test</strong>, then save.</li></ol>
+<p><strong>Add download</strong> does not use the IRC client.</p>
 
 </section>
 

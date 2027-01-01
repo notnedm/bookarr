@@ -15,8 +15,10 @@ import (
 	"github.com/notnedm/bookarr/internal/acquisition"
 	"github.com/notnedm/bookarr/internal/auth"
 	"github.com/notnedm/bookarr/internal/config"
+	"github.com/notnedm/bookarr/internal/downloadclient"
 	"github.com/notnedm/bookarr/internal/events"
 	"github.com/notnedm/bookarr/internal/imagecache"
+	"github.com/notnedm/bookarr/internal/irc"
 	"github.com/notnedm/bookarr/internal/jobs"
 	"github.com/notnedm/bookarr/internal/library"
 	"github.com/notnedm/bookarr/internal/metadata"
@@ -27,6 +29,12 @@ import (
 	"github.com/notnedm/bookarr/internal/store"
 	"github.com/notnedm/bookarr/internal/webui"
 )
+
+// IRCService is the part of irc.Manager the API uses.
+type IRCService interface {
+	Test(ctx context.Context, src irc.Source) error
+	Client(cfg irc.ClientConfig) downloadclient.Client
+}
 
 // Deps are the collaborators of the server.
 type Deps struct {
@@ -40,6 +48,7 @@ type Deps struct {
 	Library     *library.Service
 	Acquisition *acquisition.Service
 	Prowlarr    *prowlarrsync.Service
+	IRC         IRCService        // tests IRC indexers and irc download clients; nil fails them
 	Events      *events.Hub       // live updates (SSE)
 	Images      *imagecache.Cache // GET /api/v1/img
 	Notify      *notify.Service   // external notification agents; nil sends nothing

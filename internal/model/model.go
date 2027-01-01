@@ -125,9 +125,36 @@ type Release struct {
 	Size        int64     `json:"size"`
 	Seeders     int       `json:"seeders"`
 	Leechers    int       `json:"leechers"`
-	Protocol    string    `json:"protocol"` // "torrent" | "usenet"
+	Protocol    string    `json:"protocol"` // "torrent" | "usenet" | "irc"
 	PublishDate time.Time `json:"publishDate"`
 	Categories  []int     `json:"categories,omitempty"`
+	// Bot is the IRC nick that serves the file; IRC releases only. Their
+	// DownloadURL holds the request line ("!Bot file name.epub").
+	Bot string `json:"bot,omitempty"`
+}
+
+// IRC auth methods.
+const (
+	IRCAuthNone     = "none"
+	IRCAuthNickServ = "nickserv"
+	IRCAuthSASL     = "sasl"
+)
+
+// IRCSource is how an IRC indexer reaches its channel and searches it (§23).
+// Password, ServerPassword and ChannelKey are secrets.
+type IRCSource struct {
+	Server         string `json:"server"` // host name, no scheme
+	Port           int    `json:"port"`   // 6697 with TLS, 6667 without
+	TLS            bool   `json:"tls"`
+	Nick           string `json:"nick"`
+	Auth           string `json:"auth"`           // IRCAuthNone | IRCAuthNickServ | IRCAuthSASL
+	Account        string `json:"account"`        // NickServ/SASL account; "" means Nick
+	Password       string `json:"password"`       // NickServ/SASL password
+	ServerPassword string `json:"serverPassword"` // sent with PASS
+	Channel        string `json:"channel"`        // "#books"
+	ChannelKey     string `json:"channelKey"`     // +k key
+	SearchBot      string `json:"searchBot"`      // searches are "@<SearchBot> <query>"; default "search"
+	SearchDelay    int    `json:"searchDelay"`    // seconds between searches, 10-600; default 15
 }
 
 // ---------------------------------------------------------------------------
@@ -350,12 +377,13 @@ type DownloadDTO struct {
 	Indexer        string         `json:"indexer"`
 	InfoURL        string         `json:"infoUrl,omitempty"` // the release's page on its indexer (§20.4)
 	DownloadClient string         `json:"downloadClient"`
-	Protocol       string         `json:"protocol"`
+	Protocol       string         `json:"protocol"` // "torrent" | "usenet" | "irc"
 	Size           int64          `json:"size"`
 	Status         DownloadStatus `json:"status"`
 	Progress       float64        `json:"progress"` // 0..1
 	ETASeconds     int64          `json:"etaSeconds,omitempty"`
 	Error          string         `json:"error,omitempty"`
+	Message        string         `json:"message,omitempty"` // what a queued download waits for
 	AddedAt        time.Time      `json:"addedAt"`
 }
 

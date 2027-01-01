@@ -204,6 +204,29 @@ func validClientID(id string) bool {
 	return id != "" && strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == ""
 }
 
+// parseIRCClient consumes the block of the built-in DCC receiver, which has no
+// server to connect to.
+func parseIRCClient(vars variables, block string, c store.DownloadClient) (store.DownloadClient, error) {
+	for _, field := range []string{"HOST", "PORT", "USETLS", "URLBASE", "USERNAME", "PASSWORD", "APIKEY", "LABEL", "REMOTEPATH", "LOCALPATH"} {
+		if _, set := vars[block+field]; set {
+			return c, fmt.Errorf("%s%s: not used by the irc client", block, field)
+		}
+	}
+	c.Name = vars.take(block+"NAME", "IRC")
+	c.Label = "bookarr"
+	dir := vars.take(block+"DOWNLOADDIR", "")
+	if !filepath.IsAbs(dir) {
+		return c, fmt.Errorf("%sDOWNLOADDIR: an absolute path is required", block)
+	}
+	c.DownloadDir = filepath.Clean(dir)
+	var err error
+	if c.Priority, err = vars.takeInt(block+"PRIORITY", 1, 0, 1000); err != nil {
+		return c, err
+	}
+	c.RemoveOnImport, err = vars.takeBool(block+"REMOVEONIMPORT", true)
+	return c, err
+}
+
 // parseClient consumes the block of one <ID>.
 func parseClient(vars variables, id string) (c store.DownloadClient, err error) {
 	block := clientBlocks + id + "__"
@@ -220,10 +243,12 @@ func parseClient(vars variables, id string) (c store.DownloadClient, err error) 
 		name, port = "SABnzbd", 8080
 	case "nzbget":
 		name, port = "NZBGet", 6789
+	case "irc":
+		return parseIRCClient(vars, block, c)
 	case "":
 		return c, fmt.Errorf("%sKIND: required when other %s* variables are set", block, block)
 	default:
-		return c, fmt.Errorf("%sKIND: must be transmission, qbittorrent, sabnzbd or nzbget, not %q", block, c.Kind)
+		return c, fmt.Errorf("%sKIND: must be transmission, qbittorrent, sabnzbd, nzbget or irc, not %q", block, c.Kind)
 	}
 	c.Name = vars.take(block+"NAME", name)
 	c.Host = vars.take(block+"HOST", "")

@@ -129,7 +129,7 @@ func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []fa
 		switch {
 		case d.Status == model.DownloadImportBlocked: // waits for the user
 		case d.DownloadClientID == 0:
-			d.Status, d.Error, d.ETASeconds = model.DownloadImportBlocked, clientRemoved, 0
+			d.Status, d.Error, d.Message, d.ETASeconds = model.DownloadImportBlocked, clientRemoved, "", 0
 			errs = append(errs, s.save(ctx, &d))
 			s.alert(ctx, notify.ImportBlocked, d)
 		default:
@@ -159,7 +159,7 @@ func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []fa
 			for _, d := range downloads {
 				delete(s.watches, d.ID)
 				if d.Error != clientDisabled {
-					d.Error, d.ETASeconds = clientDisabled, 0
+					d.Error, d.Message, d.ETASeconds = clientDisabled, "", 0
 					errs = append(errs, s.save(ctx, &d))
 				}
 			}
@@ -212,7 +212,7 @@ func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []fa
 			done := found && item.Progress >= 1
 			switch {
 			case !found && (d.Status == model.DownloadCompleted || d.Status == model.DownloadImporting):
-				d.Status, d.Error = model.DownloadImportBlocked, "download was removed from the client before it could be imported"
+				d.Status, d.Error, d.Message = model.DownloadImportBlocked, "download was removed from the client before it could be imported", ""
 				errs = append(errs, s.save(ctx, &d))
 				s.alert(ctx, notify.ImportBlocked, d)
 			case !found:
@@ -226,7 +226,7 @@ func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []fa
 				failed, err = s.fail(ctx, d, covered[d.ID], reason, failed)
 				errs = append(errs, err)
 			case done && (item.Status == "seeding" || item.Status == "completed" || item.Status == "error"):
-				d.Status, d.Progress, d.ETASeconds, d.Error = model.DownloadImporting, 1, 0, ""
+				d.Status, d.Progress, d.ETASeconds, d.Error, d.Message = model.DownloadImporting, 1, 0, "", ""
 				if item.Size > 0 {
 					d.Size = item.Size
 				}
@@ -254,7 +254,7 @@ func (s *Service) syncQueue(ctx context.Context) (ready []completed, failed []fa
 				default:
 					next.Status = model.DownloadDownloading
 				}
-				next.Progress, next.ETASeconds, next.Error = item.Progress, item.ETASeconds, item.Error
+				next.Progress, next.ETASeconds, next.Error, next.Message = item.Progress, item.ETASeconds, item.Error, item.Message
 				if item.Size > 0 {
 					next.Size = item.Size
 				}
@@ -293,7 +293,7 @@ func (s *Service) save(ctx context.Context, d *store.Download) error {
 // and appends them to failed.
 func (s *Service) fail(ctx context.Context, d store.Download, mediaIDs []int64, reason string, failed []failure) ([]failure, error) {
 	delete(s.watches, d.ID)
-	d.Status, d.Error, d.ETASeconds = model.DownloadFailed, reason, 0
+	d.Status, d.Error, d.Message, d.ETASeconds = model.DownloadFailed, reason, "", 0
 	if err := s.save(ctx, &d); err != nil {
 		return failed, err
 	}
@@ -447,9 +447,9 @@ func (s *Service) markImported(ctx context.Context, c completed) error {
 		return err
 	}
 	if c.row.RemoveOnImport {
-		// A torrent's data may still be seeding; a usenet download's files have
+		// A torrent's data may still be seeding; usenet and IRC downloads have
 		// no further use once imported.
-		deleteData := downloadclient.Protocol(c.row.Kind) == protocolUsenet
+		deleteData := downloadclient.Protocol(c.row.Kind) != protocolTorrent
 		if err := c.client.Remove(ctx, d.ClientItemID, deleteData); err != nil {
 			s.logger.Warn("removing imported download from client", "client", c.row.Name, "release", d.ReleaseTitle, "error", err)
 		}

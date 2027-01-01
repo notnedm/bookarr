@@ -19,6 +19,7 @@ Installs on your phone as an app and plays saved audiobooks offline:
 - Requests with approval, for ebooks and audiobooks separately
 - Prowlarr sync, quality profiles and language filters
 - Transmission, qBittorrent, SABnzbd and NZBGet, plus manual downloads
+- IRC sources: search channels with `@search` and receive files over DCC with a built-in client; give any indexer its own download client
 - Series requests, multi-book packs and import review; duplicate series are merged and box sets kept out of them
 - Kindle conversion and an in-browser ebook reader with text, font and theme settings
 - Kobo sync over Wi-Fi: the library appears on your e-reader as KEPUB, no calibre needed
