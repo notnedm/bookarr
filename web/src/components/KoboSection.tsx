@@ -53,8 +53,12 @@ export function KoboSection() {
     <section className="mb-8 rounded-xl bg-gray-800 p-6 ring-1 ring-gray-700">
       <h2 className="text-xl font-bold text-white">Kobo sync</h2>
       <p className="mt-1 text-sm text-gray-400">
-        A Kobo syncs every EPUB in the library over Wi-Fi with its own Sync button. Add a device, then set one line in its configuration
-        file over USB.
+        A Kobo syncs the books on your{' '}
+        <Link to="/watchlist" className="text-indigo-400 underline hover:text-indigo-300">
+          watchlist
+        </Link>{' '}
+        under Want to read or Reading, over Wi-Fi with its own Sync button. Books you finish or take off the list leave the Kobo at its
+        next sync. Add a device, then set one line in its configuration file over USB.
       </p>
       <form onSubmit={add} className="mt-4 flex max-w-md gap-2 text-sm">
         <TextInput aria-label="Device name" placeholder="Device name" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />

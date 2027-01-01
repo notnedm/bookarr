@@ -128,20 +128,25 @@ func (s *Store) DeclineKoboBook(ctx context.Context, deviceID int64, uuid string
 	return err
 }
 
-// KoboLibrary returns the ebooks that have an EPUB, ordered by media id; a
-// non-zero mediaID selects that one only. A file that is already a KEPUB is
-// preferred, then the largest.
-func (s *Store) KoboLibrary(ctx context.Context, mediaID int64) ([]KoboLibraryBook, error) {
+// onReadingList matches a book b that user ?1 wants to read or is reading:
+// what the user's devices sync.
+const onReadingList = `EXISTS (SELECT 1 FROM user_books ub WHERE ub.user_id = ?1
+	AND (ub.book_id = b.id OR ub.book_foreign_id = b.foreign_id) AND ub.status IN ('want','reading'))`
+
+// KoboLibrary returns the ebooks on userID's reading list that have an EPUB,
+// ordered by media id; a non-zero mediaID selects that one only. A file that
+// is already a KEPUB is preferred, then the largest.
+func (s *Store) KoboLibrary(ctx context.Context, userID, mediaID int64) ([]KoboLibraryBook, error) {
 	query := `SELECT m.id, b.foreign_id, b.title,
 		COALESCE((SELECT group_concat(a.name, char(31) ORDER BY ba.position)
 			FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE ba.book_id = b.id), ''),
 		b.description, b.cover_url, b.language, b.publisher, b.published_date, b.series, b.series_position, m.added_at,
 		f.id, f.path, f.size, f.added_at
 		FROM book_media m JOIN books b ON b.id = m.book_id JOIN media_files f ON f.media_id = m.id
-		WHERE m.media_type = 'ebook' AND f.format = 'epub'`
-	args := []any{}
+		WHERE m.media_type = 'ebook' AND f.format = 'epub' AND ` + onReadingList
+	args := []any{userID}
 	if mediaID != 0 {
-		query += ` AND m.id = ?`
+		query += ` AND m.id = ?2`
 		args = append(args, mediaID)
 	}
 	query += ` ORDER BY m.id, (f.path LIKE '%.kepub.epub') DESC, f.size DESC, f.id`

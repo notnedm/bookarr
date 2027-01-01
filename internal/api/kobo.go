@@ -158,14 +158,15 @@ func (s *Server) handleKoboDeviceAuth(w http.ResponseWriter, r *http.Request, _ 
 }
 
 // koboSent returns what the device was told about the book in the path and, if
-// that is still in the library, the book. It answers the request otherwise.
+// that is still in the library and on the owner's reading list, the book. It
+// answers the request otherwise.
 func (s *Server) koboSent(w http.ResponseWriter, r *http.Request, k koboRequest) (*store.KoboLibraryBook, bool) {
 	sent, err := s.Store.KoboBook(r.Context(), k.device.ID, r.PathValue("uuid"))
 	if err != nil {
 		s.koboFail(w, r, err)
 		return nil, false
 	}
-	books, err := s.Store.KoboLibrary(r.Context(), sent.MediaID)
+	books, err := s.Store.KoboLibrary(r.Context(), k.device.UserID, sent.MediaID)
 	if err != nil {
 		s.koboFail(w, r, err)
 		return nil, false
