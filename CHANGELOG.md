@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/notnedm/bookarr/compare/v0.8.1...v0.8.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* wait after joining an IRC channel before searching ([#20](https://github.com/notnedm/bookarr/issues/20)) ([afffee4](https://github.com/notnedm/bookarr/commit/afffee42590a7915906d288ae0b7c7c3c50f1570))
+
 ## [0.8.1](https://github.com/notnedm/bookarr/compare/v0.8.0...v0.8.1) (2027-01-01)
 
 
