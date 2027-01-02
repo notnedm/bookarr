@@ -401,6 +401,14 @@ type ReleaseDTO struct {
 	Books       []PackBook `json:"books,omitempty"` // books a pack covers (series search only)
 }
 
+// ReleaseProgress is one line of a streamed release search (?stream=1):
+// every result so far, best first. The last line has Done or Error set.
+type ReleaseProgress struct {
+	Releases []ReleaseDTO `json:"releases"`
+	Done     bool         `json:"done,omitempty"`
+	Error    string       `json:"error,omitempty"`
+}
+
 // ConversionStatus is the state of a Kindle conversion job.
 type ConversionStatus string
 

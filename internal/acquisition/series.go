@@ -169,12 +169,20 @@ func (m matcher) cover(title string) ([]int, bool) {
 // SearchSeries searches for the series' books of one media type and returns the
 // releases with the books each covers, best first. GrabSeriesCached takes them
 // by GUID.
-func (s *Service) SearchSeries(ctx context.Context, seriesID int64, mt model.MediaType) ([]model.ReleaseDTO, error) {
+// partial is as for Search.
+func (s *Service) SearchSeries(ctx context.Context, seriesID int64, mt model.MediaType, partial func([]model.ReleaseDTO)) ([]model.ReleaseDTO, error) {
 	t, err := s.seriesTarget(ctx, seriesID, mt)
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.searchSeries(ctx, t, mt)
+	var progress func([]model.ReleaseDTO)
+	if partial != nil {
+		progress = func(out []model.ReleaseDTO) {
+			s.remember(seriesKey{seriesID, mt}, out)
+			partial(out)
+		}
+	}
+	out, err := s.searchSeries(ctx, t, mt, progress)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +190,7 @@ func (s *Service) SearchSeries(ctx context.Context, seriesID int64, mt model.Med
 	return out, nil
 }
 
-func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.MediaType) ([]model.ReleaseDTO, error) {
+func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.MediaType, partial func([]model.ReleaseDTO)) ([]model.ReleaseDTO, error) {
 	if len(t.books) == 0 {
 		return []model.ReleaseDTO{}, nil
 	}
@@ -207,10 +215,6 @@ func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.Med
 			queries = append(queries, indexer.SearchQuery{Title: title, Author: author, MediaType: mt})
 		}
 	}
-	releases, err := s.queryIndexers(ctx, rules.indexers, queries...)
-	if err != nil {
-		return nil, err
-	}
 
 	blocked := make([]blocklisted, len(t.books))
 	for i := range t.books {
@@ -225,88 +229,99 @@ func (s *Service) searchSeries(ctx context.Context, t seriesTarget, mt model.Med
 		ref.Title += " " + b.book.Title
 	}
 
-	out := make([]model.ReleaseDTO, 0, len(releases))
-	missingCovered := make(map[releaseKey]int, len(releases))
-	for _, r := range releases {
-		covered, isPack := m.cover(r.Title)
-		var books []*seriesBook
-		wantable := false // covers a book that is not excluded
-		for _, i := range covered {
-			if b := &t.books[i]; !b.excluded {
-				wantable = true
-				if !b.active {
-					books = append(books, b)
-				}
-			}
-		}
-		first := &t.books[0]
-		if len(books) > 0 {
-			first = books[0]
-		}
-		profile := rules.profile(mt, first.profile)
-
-		var d parser.Decision
-		var reasons []string
-		switch {
-		case len(covered) == 0:
-			d = parser.EvaluatePack(profile, ref, r, 1)
-			reasons = append(reasons, "Does not match any book of the series")
-		case !wantable:
-			d = parser.EvaluatePack(profile, ref, r, len(covered))
-			reasons = append(reasons, "Only holds books excluded from the series")
-		case len(books) == 0:
-			d = parser.EvaluatePack(profile, ref, r, len(covered))
-			reasons = append(reasons, "Already being downloaded")
-		case isPack:
-			d = parser.EvaluatePack(profile, ref, r, len(covered))
-			if len(books) < 2 {
-				reasons = append(reasons, "Pack covers only one wanted book")
-			}
-			if !slices.ContainsFunc(books, (*seriesBook).missing) {
-				reasons = append(reasons, "Every book in the pack is already in the library")
-			}
-		default:
-			one := parser.BookRef{Title: first.book.Title, Authors: t.authors}
-			d = parser.Evaluate(profile, one, r)
-			if len(first.files) > 0 {
-				best, upgrade := upgradeFrom(first.target, first.files)
-				if !upgrade || !parser.Better(profile, d.Format, best) {
-					reasons = append(reasons, "Book is already in the library")
-				}
-			}
-		}
-		if slices.ContainsFunc(covered, func(i int) bool { return blocked[i].has(r) }) {
-			reasons = append(reasons, "Release is blocklisted")
-		}
-		dto := rules.dto(r, d, reasons)
-		dto.IsPack = isPack
-		if len(books) == 0 {
+	evaluate := func(releases []model.Release) []model.ReleaseDTO {
+		out := make([]model.ReleaseDTO, 0, len(releases))
+		missingCovered := make(map[releaseKey]int, len(releases))
+		for _, r := range releases {
+			covered, isPack := m.cover(r.Title)
+			var books []*seriesBook
+			wantable := false // covers a book that is not excluded
 			for _, i := range covered {
-				if !t.books[i].excluded {
-					books = append(books, &t.books[i])
+				if b := &t.books[i]; !b.excluded {
+					wantable = true
+					if !b.active {
+						books = append(books, b)
+					}
 				}
 			}
-		}
-		for _, b := range books {
-			dto.Books = append(dto.Books, model.PackBook{
-				BookID: b.book.ID, MediaID: b.media.ID, Title: b.book.Title, Position: b.position,
-			})
-			if b.missing() {
-				missingCovered[releaseKey{r.IndexerID, r.GUID}]++
+			first := &t.books[0]
+			if len(books) > 0 {
+				first = books[0]
 			}
+			profile := rules.profile(mt, first.profile)
+
+			var d parser.Decision
+			var reasons []string
+			switch {
+			case len(covered) == 0:
+				d = parser.EvaluatePack(profile, ref, r, 1)
+				reasons = append(reasons, "Does not match any book of the series")
+			case !wantable:
+				d = parser.EvaluatePack(profile, ref, r, len(covered))
+				reasons = append(reasons, "Only holds books excluded from the series")
+			case len(books) == 0:
+				d = parser.EvaluatePack(profile, ref, r, len(covered))
+				reasons = append(reasons, "Already being downloaded")
+			case isPack:
+				d = parser.EvaluatePack(profile, ref, r, len(covered))
+				if len(books) < 2 {
+					reasons = append(reasons, "Pack covers only one wanted book")
+				}
+				if !slices.ContainsFunc(books, (*seriesBook).missing) {
+					reasons = append(reasons, "Every book in the pack is already in the library")
+				}
+			default:
+				one := parser.BookRef{Title: first.book.Title, Authors: t.authors}
+				d = parser.Evaluate(profile, one, r)
+				if len(first.files) > 0 {
+					best, upgrade := upgradeFrom(first.target, first.files)
+					if !upgrade || !parser.Better(profile, d.Format, best) {
+						reasons = append(reasons, "Book is already in the library")
+					}
+				}
+			}
+			if slices.ContainsFunc(covered, func(i int) bool { return blocked[i].has(r) }) {
+				reasons = append(reasons, "Release is blocklisted")
+			}
+			dto := rules.dto(r, d, reasons)
+			dto.IsPack = isPack
+			if len(books) == 0 {
+				for _, i := range covered {
+					if !t.books[i].excluded {
+						books = append(books, &t.books[i])
+					}
+				}
+			}
+			for _, b := range books {
+				dto.Books = append(dto.Books, model.PackBook{
+					BookID: b.book.ID, MediaID: b.media.ID, Title: b.book.Title, Position: b.position,
+				})
+				if b.missing() {
+					missingCovered[releaseKey{r.IndexerID, r.GUID}]++
+				}
+			}
+			out = append(out, dto)
 		}
-		out = append(out, dto)
+		slices.SortStableFunc(out, func(a, b model.ReleaseDTO) int {
+			return cmp.Or(
+				compareAccepted(a, b),
+				cmp.Compare(missingCovered[releaseKey{b.IndexerID, b.GUID}], missingCovered[releaseKey{a.IndexerID, a.GUID}]),
+				cmp.Compare(b.Score, a.Score),
+				cmp.Compare(rules.priority(a.IndexerID), rules.priority(b.IndexerID)),
+				cmp.Compare(b.Seeders, a.Seeders),
+			)
+		})
+		return out
 	}
-	slices.SortStableFunc(out, func(a, b model.ReleaseDTO) int {
-		return cmp.Or(
-			compareAccepted(a, b),
-			cmp.Compare(missingCovered[releaseKey{b.IndexerID, b.GUID}], missingCovered[releaseKey{a.IndexerID, a.GUID}]),
-			cmp.Compare(b.Score, a.Score),
-			cmp.Compare(rules.priority(a.IndexerID), rules.priority(b.IndexerID)),
-			cmp.Compare(b.Seeders, a.Seeders),
-		)
-	})
-	return out, nil
+	var progress func([]model.Release)
+	if partial != nil {
+		progress = func(releases []model.Release) { partial(evaluate(releases)) }
+	}
+	releases, err := s.queryIndexers(ctx, progress, rules.indexers, queries...)
+	if err != nil {
+		return nil, err
+	}
+	return evaluate(releases), nil
 }
 
 // GrabSeriesCached grabs a release listed by the latest SearchSeries for every
@@ -360,7 +375,7 @@ func (s *Service) AutoSearchSeries(ctx context.Context, seriesID int64, mt model
 
 // grabPack grabs the best accepted pack that has a missing monitored book.
 func (s *Service) grabPack(ctx context.Context, t seriesTarget, mt model.MediaType) error {
-	releases, err := s.searchSeries(ctx, t, mt)
+	releases, err := s.searchSeries(ctx, t, mt, nil)
 	if err != nil {
 		return err
 	}

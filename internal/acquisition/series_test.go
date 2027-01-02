@@ -78,7 +78,7 @@ func TestSearchSeriesCoverage(t *testing.T) {
 	)
 	h.indexer(trilogy, span, listed, single, other)
 
-	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook)
+	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook, nil)
 	h.must(err)
 	covered := map[string][]string{}
 	for _, r := range got {
@@ -106,7 +106,7 @@ func TestPackGrabAndRemove(t *testing.T) {
 	h := newHungerGames(t)
 	h.transmission(store.DownloadClient{})
 	h.indexer("The Hunger Games Trilogy EPUB")
-	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook)
+	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook, nil)
 	h.must(err)
 	id, err := h.s.GrabSeriesCached(h.ctx, h.series.ID, model.MediaEbook, got[0].IndexerID, got[0].GUID)
 	h.must(err)
@@ -252,7 +252,7 @@ func TestPackWithOneWantedBookIsSplit(t *testing.T) {
 	h.s.lib = library.New(h.st, nil, slog.New(slog.DiscardHandler))
 	tr := h.transmission(store.DownloadClient{})
 	h.indexer("The Hunger Games Trilogy EPUB")
-	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook)
+	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook, nil)
 	h.must(err)
 	id, err := h.s.GrabSeriesCached(h.ctx, h.series.ID, model.MediaEbook, got[0].IndexerID, got[0].GUID)
 	h.must(err)
@@ -280,7 +280,7 @@ func TestSearchSeriesSkipsExcludedBooks(t *testing.T) {
 	h.indexer(trilogy, single)
 	h.must(h.st.SetSeriesExclusions(h.ctx, h.series.ID, []string{"ol:hgCatching Fire"}, true))
 
-	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook)
+	got, err := h.s.SearchSeries(h.ctx, h.series.ID, model.MediaEbook, nil)
 	h.must(err)
 	for _, r := range got {
 		var positions []string

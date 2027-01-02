@@ -315,6 +315,13 @@ export interface DownloadDTO {
   addedAt: string
 }
 
+/** One line of a streamed release search: every result so far, best first. */
+export interface ReleaseProgress {
+  releases: ReleaseDTO[]
+  done?: boolean
+  error?: string
+}
+
 export interface ReleaseDTO extends Release {
   format?: string
   bitrateKbps?: number
