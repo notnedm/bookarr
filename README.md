@@ -22,7 +22,7 @@ Installs on your phone as an app and plays saved audiobooks offline:
 - IRC sources: search channels with `@search` and receive files over DCC with a built-in client; give any indexer its own download client
 - Series requests, multi-book packs and import review; duplicate series are merged and box sets kept out of them
 - Kindle conversion and an in-browser ebook reader with text, font and theme settings
-- Kobo sync over Wi-Fi: the library appears on your e-reader as KEPUB, no calibre needed
+- Kobo sync over Wi-Fi: your watchlist appears on your e-reader as KEPUB, no calibre needed
 - Audiobook player with chapters, sleep timer and offline listening (installable app)
 - Discover rows for comics, graphic novels and long-running series
 - Book data from Open Library, Google Books, Audible and Hardcover with tidy genres; Goodreads as an optional fallback

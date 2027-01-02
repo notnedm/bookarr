@@ -9,7 +9,7 @@ import { copyText } from '../lib/copyText'
 import { useAction } from './admin/useAction'
 import { Button } from './ui/Button'
 import { formatDate } from './ui/format'
-import { TextInput } from './ui/form'
+import { TextInput, Toggle } from './ui/form'
 import { ConfirmDialog } from './ui/Modal'
 import { useToast } from './ui/Toast'
 
@@ -43,6 +43,14 @@ export function KoboSection() {
     }
   }
 
+  async function keepFinished(device: KoboDevice, keep: boolean) {
+    await run(
+      `keep-${device.id}`,
+      () => api.put(`kobo/devices/${device.id}`, { keepFinished: keep }),
+      keep ? 'Finished books stay on the Kobo' : 'Finished books leave the Kobo at its next sync',
+    )
+  }
+
   async function remove(device: KoboDevice) {
     await run('remove', () => api.del(`kobo/devices/${device.id}`), 'Device removed')
     if (added?.id === device.id) setAdded(undefined)
@@ -53,8 +61,12 @@ export function KoboSection() {
     <section className="mb-8 rounded-xl bg-gray-800 p-6 ring-1 ring-gray-700">
       <h2 className="text-xl font-bold text-white">Kobo sync</h2>
       <p className="mt-1 text-sm text-gray-400">
-        A Kobo syncs every EPUB in the library over Wi-Fi with its own Sync button. Add a device, then set one line in its configuration
-        file over USB.
+        A Kobo syncs the books on your{' '}
+        <Link to="/watchlist" className="text-indigo-400 underline hover:text-indigo-300">
+          watchlist
+        </Link>{' '}
+        under Want to read or Reading, over Wi-Fi with its own Sync button. Books you take off the list leave the Kobo at its next sync,
+        and so do books you finish unless Keep finished is on. Add a device, then set one line in its configuration file over USB.
       </p>
       <form onSubmit={add} className="mt-4 flex max-w-md gap-2 text-sm">
         <TextInput aria-label="Device name" placeholder="Device name" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
@@ -105,7 +117,7 @@ export function KoboSection() {
         data.length > 0 && (
           <ul className="mt-4 divide-y divide-gray-700 border-t border-gray-700">
             {data.map((device) => (
-              <li key={device.id} className="flex items-center gap-3 py-3">
+              <li key={device.id} className="flex flex-wrap items-center gap-3 py-3">
                 <DeviceTabletIcon aria-hidden className="size-6 shrink-0 text-gray-400" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-white">{device.name}</p>
@@ -113,6 +125,15 @@ export function KoboSection() {
                     {device.lastSyncAt ? `Last synced ${formatDate(device.lastSyncAt)}` : 'Not synced yet'}
                   </p>
                 </div>
+                <span className="flex shrink-0 items-center gap-2 text-sm text-gray-300">
+                  <span aria-hidden>Keep finished</span>
+                  <Toggle
+                    checked={device.keepFinished}
+                    label={`Keep finished books on ${device.name}`}
+                    disabled={busy === `keep-${device.id}`}
+                    onChange={(keep) => void keepFinished(device, keep)}
+                  />
+                </span>
                 <Button variant="secondary" aria-label={`Remove ${device.name}`} onClick={() => setRemoving(device)}>
                   <TrashIcon />
                   Remove

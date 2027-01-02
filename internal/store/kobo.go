@@ -15,6 +15,8 @@ type KoboDevice struct {
 	BaseURL    string // where the device reaches Bookarr
 	CreatedAt  time.Time
 	LastSyncAt *time.Time // nil = never
+	// KeepFinished also syncs the books the user has finished.
+	KeepFinished bool
 }
 
 // States of a book on a device.
@@ -53,19 +55,27 @@ type KoboLibraryBook struct {
 	File           MediaFile // the EPUB to send
 }
 
-const koboDeviceCols = `id, user_id, name, token_hash, base_url, created_at, last_sync_at`
+const koboDeviceCols = `id, user_id, name, token_hash, base_url, created_at, last_sync_at, keep_finished`
 
 func scanKoboDevice(row scanner, d *KoboDevice) error {
-	return row.Scan(&d.ID, &d.UserID, &d.Name, &d.TokenHash, &d.BaseURL, timeCol{&d.CreatedAt}, nullTimeCol{&d.LastSyncAt})
+	return row.Scan(&d.ID, &d.UserID, &d.Name, &d.TokenHash, &d.BaseURL, timeCol{&d.CreatedAt}, nullTimeCol{&d.LastSyncAt}, &d.KeepFinished)
 }
 
 // CreateKoboDevice inserts d and sets its ID.
 func (s *Store) CreateKoboDevice(ctx context.Context, d *KoboDevice) error {
 	stamp(&d.CreatedAt)
-	id, err := insert(ctx, s.DB, `INSERT INTO kobo_devices(user_id, name, token_hash, base_url, created_at) VALUES(?, ?, ?, ?, ?)`,
-		d.UserID, d.Name, d.TokenHash, d.BaseURL, formatTime(d.CreatedAt))
+	id, err := insert(ctx, s.DB, `INSERT INTO kobo_devices(user_id, name, token_hash, base_url, created_at, keep_finished)
+		VALUES(?, ?, ?, ?, ?, ?)`,
+		d.UserID, d.Name, d.TokenHash, d.BaseURL, formatTime(d.CreatedAt), d.KeepFinished)
 	d.ID = id
 	return err
+}
+
+// SetKoboKeepFinished sets whether a user's device keeps finished books and
+// returns the device.
+func (s *Store) SetKoboKeepFinished(ctx context.Context, userID, id int64, keep bool) (*KoboDevice, error) {
+	return queryOne(ctx, s.DB, scanKoboDevice, `UPDATE kobo_devices SET keep_finished = ? WHERE id = ? AND user_id = ?
+		RETURNING `+koboDeviceCols, keep, id, userID)
 }
 
 // KoboDevices returns a user's devices, oldest first.
@@ -128,20 +138,27 @@ func (s *Store) DeclineKoboBook(ctx context.Context, deviceID int64, uuid string
 	return err
 }
 
-// KoboLibrary returns the ebooks that have an EPUB, ordered by media id; a
+// onReadingList matches a book b that user ?1 wants to read or is reading, or
+// has finished when ?2 is true: what the user's devices sync.
+const onReadingList = `EXISTS (SELECT 1 FROM user_books ub WHERE ub.user_id = ?1
+	AND (ub.book_id = b.id OR ub.book_foreign_id = b.foreign_id)
+	AND (ub.status IN ('want','reading') OR ?2 AND ub.status = 'finished'))`
+
+// KoboLibrary returns the ebooks on userID's reading list that have an EPUB,
+// with the finished ones when withFinished is set, ordered by media id; a
 // non-zero mediaID selects that one only. A file that is already a KEPUB is
 // preferred, then the largest.
-func (s *Store) KoboLibrary(ctx context.Context, mediaID int64) ([]KoboLibraryBook, error) {
+func (s *Store) KoboLibrary(ctx context.Context, userID int64, withFinished bool, mediaID int64) ([]KoboLibraryBook, error) {
 	query := `SELECT m.id, b.foreign_id, b.title,
 		COALESCE((SELECT group_concat(a.name, char(31) ORDER BY ba.position)
 			FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE ba.book_id = b.id), ''),
 		b.description, b.cover_url, b.language, b.publisher, b.published_date, b.series, b.series_position, m.added_at,
 		f.id, f.path, f.size, f.added_at
 		FROM book_media m JOIN books b ON b.id = m.book_id JOIN media_files f ON f.media_id = m.id
-		WHERE m.media_type = 'ebook' AND f.format = 'epub'`
-	args := []any{}
+		WHERE m.media_type = 'ebook' AND f.format = 'epub' AND ` + onReadingList
+	args := []any{userID, withFinished}
 	if mediaID != 0 {
-		query += ` AND m.id = ?`
+		query += ` AND m.id = ?3`
 		args = append(args, mediaID)
 	}
 	query += ` ORDER BY m.id, (f.path LIKE '%.kepub.epub') DESC, f.size DESC, f.id`

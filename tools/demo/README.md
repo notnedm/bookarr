@@ -58,6 +58,7 @@ Paths below are relative to the printed URL.
 | `requests.webp` | `/requests` | "Needs action": pending requests with Approve/Decline |
 | `watchlist.webp` | `/watchlist` | "Want to read" tab with covers, tab counts, Import button |
 | `listen.webp` | `/listen/<Oz audiobook media id>` (**Listen** on the *Wizard of Oz* book page) | the player with cover, controls and chapter list |
+| `kobo.webp` | `/profile`, after setting **Application URL** to `https://bookarr.example.com` and adding a device named "Kobo Libra" | the Kobo sync card with its watchlist text, the one-time `api_endpoint` line and the device row |
 | `upload.webp` | `/book/ol:OL9000001W` → **Upload files** on a media card | the upload modal with two files queued, not yet sent |
 | `activity.webp` | `/activity/queue` | a torrent and a usenet download in progress, the Sherlock Holmes pack "Import blocked", the failed Time Machine |
 | `import-review.webp` | `/activity/queue` → "Review import" | two files matched to their books, one "Choose a book…" |

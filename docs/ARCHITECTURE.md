@@ -776,17 +776,17 @@ Each subsection names its owner slice; workers add detail only inside their own 
 - Settings → Metadata: a Goodreads row (toggle, API key, Test) with the description "Fallback for series and genres. Uses Goodreads' retired API, which can stop working at any time." Types in `web/src/api/types.ts`.
 - Docs: the configuration table gets the three variables; the settings docs describe Goodreads as an optional fallback, the key requirement and the deprecation risk; README provider list and `site/index.html` mention Goodreads where providers are listed. No screenshots change.
 
-## 22. Kobo sync (migration 0013)
+## 22. Kobo sync (migrations 0013, 0015)
 
-A Kobo whose `api_endpoint` is `<base>/kobo/<token>` syncs the library with its own Sync button. Calibre is not involved. The Kobo Store is not forwarded, and reading progress is not synced.
+A Kobo whose `api_endpoint` is `<base>/kobo/<token>` syncs its owner's reading list with its own Sync button. Calibre is not involved. The Kobo Store is not forwarded, and reading progress is not synced.
 
-- **Devices** (`kobo_devices`): `GET /api/v1/kobo/devices` (U) → own `KoboDevice[]`; `POST` (DOWNLOAD) `{name}` (1–64 characters, at most 20 devices; 400 for the API-key system principal) → 201 `KoboDeviceCreated`, whose `apiEndpoint` is shown once (only the token's SHA-256 is stored); `DELETE /api/v1/kobo/devices/{id}` → 204.
+- **Devices** (`kobo_devices`): `GET /api/v1/kobo/devices` (U) → own `KoboDevice[]`; `POST` (DOWNLOAD) `{name}` (1–64 characters, at most 20 devices; 400 for the API-key system principal) → 201 `KoboDeviceCreated`, whose `apiEndpoint` is shown once (only the token's SHA-256 is stored); `PUT /api/v1/kobo/devices/{id}` (U, own device) `{keepFinished}` → 200 `KoboDevice`; `DELETE /api/v1/kobo/devices/{id}` → 204. `keepFinished` (default false) also syncs the user's `finished` books.
 - **Base URL**: `general.applicationUrl`, else the address the browser used when the device was added. The device's `Host` header is not used.
 - **Auth**: `/kobo/` sits outside `/api` and its middleware. The path token is the only credential (never the API key); every request also requires its user to hold DOWNLOAD. Tokens are redacted from logs; successful requests log at debug, failed ones at info.
 - **Endpoints** under `/kobo/{token}`: `GET v1/initialization`, `POST v1/auth/{device,refresh}`, `GET v1/library/sync`, `GET v1/library/{uuid}/metadata`, `DELETE v1/library/{uuid}`, `GET download/{uuid}`, `GET images/{uuid}/…` (cover through the image cache, not resized). `v1/library/{uuid}/state` and every other path answer empty.
 - **Initialization**: the store's full resource list (`internal/api/kobo_resources.json`, from Komga, MIT) with `library_sync` and the cover URLs pointed at Bookarr.
-- **Library**: every ebook with an `epub` file; a `.kepub.epub` is preferred, then the largest. A book's UUID derives from its foreign id.
-- **Sync**: `kobo_books` records what each device was told. The `x-kobo-synctoken` `bookarr.<n>` acknowledges batch `n`; anything sent in a later batch is sent again, and a request without such a token resets the device's rows. Batches hold 100 books, with `x-kobo-sync: continue` while more remain. Changed files or metadata → `ChangedEntitlement`; gone from the library → `ChangedEntitlement` with `IsRemoved`; deleted on the device → not sent again.
+- **Library**: every ebook with an `epub` file that the device's user has on their shelf (`user_books`, matched by `book_id` or foreign id) as `want` or `reading` (or `finished` when the device's `keepFinished` is set); a `.kepub.epub` is preferred, then the largest. A book's UUID derives from its foreign id. Metadata, download and cover requests answer 404 for a book that has left the list.
+- **Sync**: `kobo_books` records what each device was told. The `x-kobo-synctoken` `bookarr.<n>` acknowledges batch `n`; anything sent in a later batch is sent again, and a request without such a token resets the device's rows. Batches hold 100 books, with `x-kobo-sync: continue` while more remain. Changed files or metadata → `ChangedEntitlement`; gone from the library or the reading list → `ChangedEntitlement` with `IsRemoved`; deleted on the device → not sent again.
 - **Downloads**: converted to KEPUB per request into a temporary file (at most 2 conversions at once, no cache). They are not written to `download_events`.
 
 ## 23. IRC sources (migration 0014)

@@ -64,6 +64,17 @@ func koboAdd(f *coreFixture, id, title, path string) (bookID int64, file store.M
 	return bookID, file
 }
 
+// koboShelve sets the status of a book on the signed-in user's watchlist, or
+// takes it off with status "".
+func koboShelve(f *coreFixture, cookie *http.Cookie, foreignID string, status model.ShelfStatus) {
+	f.t.Helper()
+	if status == "" {
+		f.call(cookie, "DELETE", "me/shelf/"+foreignID, "", http.StatusNoContent)
+		return
+	}
+	f.call(cookie, "PUT", "me/shelf/"+foreignID, `{"status":"`+string(status)+`"}`, http.StatusOK)
+}
+
 // koboDevice adds a device and returns the path of its endpoint.
 func koboDevice(f *coreFixture, cookie *http.Cookie) (int64, string) {
 	f.t.Helper()
@@ -116,6 +127,8 @@ func TestKoboSync(t *testing.T) {
 	dir := t.TempDir()
 	dune, duneFile := koboAdd(f, "ol:OL1W", "Dune", filepath.Join(dir, "Dune.epub"))
 	koboAdd(f, "ol:OL2W", "Messiah", filepath.Join(dir, "Messiah.mobi"))
+	koboShelve(f, cookie, "ol:OL1W", model.ShelfWant)
+	koboShelve(f, cookie, "ol:OL2W", model.ShelfWant)
 	id, endpoint := koboDevice(f, cookie)
 
 	want := func(got []string, expected ...string) {
@@ -204,6 +217,63 @@ func TestKoboSync(t *testing.T) {
 	koboCall(f, "GET", endpoint+"/v1/library/sync", "", http.StatusUnauthorized)
 }
 
+func TestKoboSyncFollowsReadingList(t *testing.T) {
+	f := newCoreFixture(t)
+	_, cookie := f.user(1, model.PermDownload)
+	_, other := f.user(2, model.PermDownload)
+	dir := t.TempDir()
+	koboAdd(f, "ol:OL1W", "Dune", filepath.Join(dir, "Dune.epub"))
+	koboAdd(f, "ol:OL2W", "Messiah", filepath.Join(dir, "Messiah.epub"))
+	deviceID, endpoint := koboDevice(f, cookie)
+	sync := func(token string, expected ...string) ([]koboItem, string) {
+		t.Helper()
+		got, items, next := koboSync(f, endpoint, token)
+		if strings.Join(got, ",") != strings.Join(expected, ",") {
+			t.Fatalf("synced %v, want %v", got, expected)
+		}
+		return items, next
+	}
+
+	// Only the owner's list counts.
+	koboShelve(f, other, "ol:OL1W", model.ShelfWant)
+	_, token := sync("")
+	koboShelve(f, cookie, "ol:OL1W", model.ShelfWant)
+	koboShelve(f, cookie, "ol:OL2W", model.ShelfFinished)
+	items, token := sync(token, "new:Dune")
+	duneID := items[0].NewEntitlement.BookMetadata.RevisionId
+	download := endpoint + "/download/" + duneID
+
+	koboShelve(f, cookie, "ol:OL1W", model.ShelfReading)
+	_, token = sync(token)
+	koboShelve(f, cookie, "ol:OL2W", model.ShelfReading)
+	_, token = sync(token, "new:Messiah")
+
+	// Finished or taken off the list, a book leaves the device and cannot be
+	// fetched; back on the list it returns.
+	koboShelve(f, cookie, "ol:OL1W", model.ShelfFinished)
+	koboShelve(f, cookie, "ol:OL2W", "")
+	_, token = sync(token, "removed:Dune", "removed:Messiah")
+	koboCall(f, "GET", download, "", http.StatusNotFound)
+	koboShelve(f, cookie, "ol:OL1W", model.ShelfWant)
+	_, token = sync(token, "new:Dune")
+
+	// A device that keeps finished books gets them back; only its owner can
+	// change that.
+	path := "kobo/devices/" + strconv.FormatInt(deviceID, 10)
+	f.call(other, "PUT", path, `{"keepFinished":true}`, http.StatusNotFound)
+	koboShelve(f, cookie, "ol:OL1W", model.ShelfFinished)
+	koboShelve(f, cookie, "ol:OL2W", model.ShelfFinished)
+	_, token = sync(token, "removed:Dune")
+	d := decodeBody[model.KoboDeviceDTO](t, f.call(cookie, "PUT", path, `{"keepFinished":true}`, http.StatusOK))
+	if !d.KeepFinished {
+		t.Fatalf("device = %+v", d)
+	}
+	_, token = sync(token, "new:Dune", "new:Messiah")
+	koboCall(f, "GET", endpoint+"/v1/library/"+duneID+"/metadata", "", http.StatusOK)
+	f.call(cookie, "PUT", path, `{"keepFinished":false}`, http.StatusOK)
+	sync(token, "removed:Dune", "removed:Messiah")
+}
+
 func TestKoboPaging(t *testing.T) {
 	var lib []store.KoboLibraryBook
 	for i := range 2*koboBatch + 5 {
@@ -251,8 +321,6 @@ func TestKoboPaging(t *testing.T) {
 
 func TestKoboDownload(t *testing.T) {
 	f := newCoreFixture(t)
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
 	_, cookie := f.user(1, model.PermDownload)
 	dir := t.TempDir()
 	epub, kepubFile, broken := filepath.Join(dir, "Dune.epub"), filepath.Join(dir, "Messiah.kepub.epub"), filepath.Join(dir, "Children.epub")
@@ -264,8 +332,15 @@ func TestKoboDownload(t *testing.T) {
 	koboAdd(f, "ol:OL1W", "Dune", epub)
 	koboAdd(f, "ol:OL2W", "Messiah", kepubFile)
 	koboAdd(f, "ol:OL3W", "Children", broken)
+	for _, id := range []string{"ol:OL1W", "ol:OL2W", "ol:OL3W"} {
+		koboShelve(f, cookie, id, model.ShelfWant)
+	}
 	_, endpoint := koboDevice(f, cookie)
 	_, items, _ := koboSync(f, endpoint, "")
+	// Only the conversions write temporary files; shelving may start calibre,
+	// which keeps its own folder there.
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
 	urls := map[string]string{}
 	for _, i := range items {
 		urls[i.NewEntitlement.BookMetadata.Title] = endpoint + "/download/" + i.NewEntitlement.BookMetadata.RevisionId
@@ -337,6 +412,12 @@ func TestKoboProtocol(t *testing.T) {
 		t.Fatalf("apiEndpoint = %q", d.APIEndpoint)
 	}
 	endpoint := "/books/kobo/" + token
+	shelve := httptest.NewRequest("PUT", "/books/api/v1/me/shelf/ol:OL1W", strings.NewReader(`{"status":"want"}`))
+	shelve.AddCookie(cookie)
+	shelved := httptest.NewRecorder()
+	if f.handler.ServeHTTP(shelved, shelve); shelved.Code != http.StatusOK {
+		t.Fatalf("shelving = %d %s", shelved.Code, shelved.Body)
+	}
 
 	init := koboCall(f, "GET", endpoint+"/v1/initialization", "", http.StatusOK)
 	res := decodeBody[struct{ Resources map[string]any }](t, init)

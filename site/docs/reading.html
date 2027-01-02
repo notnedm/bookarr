@@ -47,7 +47,7 @@
 
 <section id="kobo">
 <h2>Sync a Kobo</h2>
-<p>Add your Kobo on your profile page, and its own <strong>Sync</strong> button then fetches every EPUB in the library over Wi-Fi.</p>
+<p>Add your Kobo on your profile page, and its own <strong>Sync</strong> button then fetches the books on your watchlist under <strong>Want to read</strong> or <strong>Reading</strong> over Wi-Fi.</p>
 <ol>
 <li>If your Kobo reaches Bookarr at another address than your browser does, set <strong>Settings → General → Application URL</strong> first.</li>
 <li>Open your profile, enter a name under <strong>Kobo sync</strong> and select <strong>Add device</strong>.</li>
@@ -60,8 +60,8 @@
 <figcaption>Kobo sync</figcaption>
 </figure>
 <ul>
-<li>Books without an EPUB are skipped. Books are converted to KEPUB as the Kobo downloads them.</li>
-<li>New and removed books follow at the next sync. A book you delete on the Kobo is not sent again, unless you reset the Kobo.</li>
+<li>Each Kobo syncs its owner's watchlist only. Books without an EPUB, and books not yet in the library, are skipped. Books are converted to KEPUB as the Kobo downloads them.</li>
+<li>Changes follow at the next sync: a book you add to the list arrives, and one you take off the list leaves the Kobo. A book you mark finished leaves too, unless you turn on <strong>Keep finished</strong> for that Kobo on your profile page. A book you delete on the Kobo is not sent again, unless you reset the Kobo.</li>
 <li>Reading progress is not synced.</li>
 <li>While redirected, the Kobo cannot use the Kobo Store. Put the old <code>api_endpoint</code> line back to restore it.</li>
 <li>The line contains a secret. Use HTTPS outside your home network, and remove a lost device on your profile page.</li>

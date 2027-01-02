@@ -280,7 +280,7 @@ func koboPlan(endpoint string, ack int64, library []store.KoboLibraryBook, sent 
 func (s *Server) handleKoboSync(w http.ResponseWriter, r *http.Request, k koboRequest) {
 	ctx := r.Context()
 	ack := koboAck(r.Header.Get(koboSyncHeader))
-	library, err := s.Store.KoboLibrary(ctx, 0)
+	library, err := s.Store.KoboLibrary(ctx, k.device.UserID, k.device.KeepFinished, 0)
 	if err != nil {
 		s.koboFail(w, r, err)
 		return
