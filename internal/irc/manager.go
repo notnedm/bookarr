@@ -21,6 +21,11 @@ type Manager struct {
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
 
+	// SearchSettle is how long after joining a channel the first search waits:
+	// some networks' search bots silently ignore anyone who has only just
+	// arrived. Tests outside this package shorten it before use.
+	SearchSettle time.Duration
+
 	// Timings; tests shorten them.
 	sendEvery, idleTimeout, nickServTimeout time.Duration
 	searchTimeout, offerTimeout, retryMin   time.Duration
@@ -57,7 +62,8 @@ func NewManager(logger *slog.Logger, version string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{
 		logger: logger, version: version, ctx: ctx, cancel: cancel,
-		sendEvery: time.Second, idleTimeout: 10 * time.Minute, nickServTimeout: 15 * time.Second,
+		SearchSettle: 30 * time.Second,
+		sendEvery:    time.Second, idleTimeout: 10 * time.Minute, nickServTimeout: 15 * time.Second,
 		searchTimeout: 90 * time.Second, offerTimeout: 3 * time.Hour, retryMin: 30 * time.Second,
 		refusedHold: 30 * time.Minute,
 		slots:       map[int64]*slot{}, downloads: map[string]*download{},
