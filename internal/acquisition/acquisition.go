@@ -147,12 +147,22 @@ func parserProfile(mt model.MediaType, p store.QualityProfile) parser.Profile {
 // Search queries every enabled indexer and returns the evaluated releases,
 // accepted and best first. It fails only when every indexer fails. The
 // releases carry no download links; GrabCached takes them by GUID.
-func (s *Service) Search(ctx context.Context, mediaID int64) ([]model.ReleaseDTO, error) {
+//
+// partial, if set, gets the results so far each time an indexer answers while
+// others are still searching; those can be grabbed already.
+func (s *Service) Search(ctx context.Context, mediaID int64, partial func([]model.ReleaseDTO)) ([]model.ReleaseDTO, error) {
 	t, err := s.target(ctx, mediaID)
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.search(ctx, t)
+	var progress func([]model.ReleaseDTO)
+	if partial != nil {
+		progress = func(out []model.ReleaseDTO) {
+			s.remember(mediaID, out)
+			partial(out)
+		}
+	}
+	out, err := s.search(ctx, t, progress)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +288,7 @@ func compareAccepted(a, b model.ReleaseDTO) int {
 	return 1
 }
 
-func (s *Service) search(ctx context.Context, t target) ([]model.ReleaseDTO, error) {
+func (s *Service) search(ctx context.Context, t target, partial func([]model.ReleaseDTO)) ([]model.ReleaseDTO, error) {
 	rules, err := s.releaseRules(ctx)
 	if err != nil {
 		return nil, err
@@ -292,44 +302,57 @@ func (s *Service) search(ctx context.Context, t target) ([]model.ReleaseDTO, err
 	if len(t.book.Authors) > 0 {
 		query.Author = t.book.Authors[0].Name
 	}
-	releases, err := s.queryIndexers(ctx, rules.indexers, query)
-	if err != nil {
-		return nil, err
-	}
-
 	ref := parser.BookRef{Title: t.book.Title, Authors: make([]string, len(t.book.Authors))}
 	for i, a := range t.book.Authors {
 		ref.Authors[i] = a.Name
 	}
-	out := make([]model.ReleaseDTO, 0, len(releases))
-	for _, r := range releases {
-		var reasons []string
-		if blocked.has(r) {
-			reasons = []string{"Release is blocklisted"}
+	evaluate := func(releases []model.Release) []model.ReleaseDTO {
+		out := make([]model.ReleaseDTO, 0, len(releases))
+		for _, r := range releases {
+			var reasons []string
+			if blocked.has(r) {
+				reasons = []string{"Release is blocklisted"}
+			}
+			out = append(out, rules.dto(r, parser.Evaluate(profile, ref, r), reasons))
 		}
-		out = append(out, rules.dto(r, parser.Evaluate(profile, ref, r), reasons))
+		slices.SortStableFunc(out, func(a, b model.ReleaseDTO) int {
+			return cmp.Or(compareAccepted(a, b), cmp.Compare(b.Score, a.Score),
+				cmp.Compare(rules.priority(a.IndexerID), rules.priority(b.IndexerID)), cmp.Compare(b.Seeders, a.Seeders))
+		})
+		return out
 	}
-	slices.SortStableFunc(out, func(a, b model.ReleaseDTO) int {
-		return cmp.Or(compareAccepted(a, b), cmp.Compare(b.Score, a.Score),
-			cmp.Compare(rules.priority(a.IndexerID), rules.priority(b.IndexerID)), cmp.Compare(b.Seeders, a.Seeders))
-	})
-	return out, nil
+	var progress func([]model.Release)
+	if partial != nil {
+		progress = func(releases []model.Release) { partial(evaluate(releases)) }
+	}
+	releases, err := s.queryIndexers(ctx, progress, rules.indexers, query)
+	if err != nil {
+		return nil, err
+	}
+	return evaluate(releases), nil
 }
 
 // queryIndexers runs the queries against the enabled ones of indexers, which are
 // in priority order, and returns the distinct releases in that order. IRC
 // indexers get only the first query, and only for media their categories cover.
-// It fails only when every search fails.
-func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, queries ...indexer.SearchQuery) ([]model.Release, error) {
+// It fails only when every search fails. partial, if set, gets the releases so
+// far after each successful search that leaves others running; it is called on
+// the caller's goroutine.
+func (s *Service) queryIndexers(ctx context.Context, partial func([]model.Release), indexers []store.Indexer, queries ...indexer.SearchQuery) ([]model.Release, error) {
 	// The per-indexer context bounds the request, not the client's own timeout.
 	hc := *s.hc
 	hc.Timeout = 0
 
+	type answer struct {
+		n        int
+		releases []model.Release
+		err      error
+	}
 	results := make([][]model.Release, len(indexers)*len(queries))
 	errs := make([]error, len(results))
+	answers := make(chan answer, len(results))
 	searches := 0
 	slots := make(chan struct{}, indexerConcurrency)
-	var wg sync.WaitGroup
 	for i, row := range indexers {
 		if !row.Enabled {
 			continue
@@ -342,27 +365,33 @@ func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, q
 				}
 				searches++
 				// No slot: a slow bot must not hold up the other indexers.
-				wg.Add(1)
 				go func() {
-					defer wg.Done()
-					results[n], errs[n] = s.searchIRC(ctx, row, query)
+					releases, err := s.searchIRC(ctx, row, query)
+					answers <- answer{n, releases, err}
 				}()
 				continue
 			}
 			searches++
-			slots <- struct{}{}
-			wg.Add(1)
 			go func() {
-				defer func() { <-slots; wg.Done() }()
+				// Taken here so that starting the searches never blocks.
+				slots <- struct{}{}
+				defer func() { <-slots }()
 				ictx, cancel := context.WithTimeout(ctx, indexerTimeout)
 				defer cancel()
-				results[n], errs[n] = indexer.Search(ictx, &hc, indexer.Config{
+				releases, err := indexer.Search(ictx, &hc, indexer.Config{
 					ID: row.ID, Name: row.Name, Kind: row.Kind, BaseURL: row.BaseURL, APIKey: row.APIKey, Categories: row.Categories,
 				}, query)
+				answers <- answer{n, releases, err}
 			}()
 		}
 	}
-	wg.Wait()
+	for left := searches - 1; left >= 0; left-- {
+		a := <-answers
+		results[a.n], errs[a.n] = a.releases, a.err
+		if partial != nil && left > 0 && a.err == nil && ctx.Err() == nil {
+			partial(distinctReleases(results))
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -377,7 +406,12 @@ func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, q
 	if failed > 0 && failed == searches {
 		return nil, fmt.Errorf("all indexers failed: %w", errors.Join(errs...))
 	}
+	return distinctReleases(results), nil
+}
 
+// distinctReleases flattens the results of the searches, which are in indexer
+// priority order, dropping repeats.
+func distinctReleases(results [][]model.Release) []model.Release {
 	// The same release is often listed by several indexers; the one from the
 	// highest priority indexer comes first and wins.
 	var out []model.Release
@@ -393,7 +427,7 @@ func (s *Service) queryIndexers(ctx context.Context, indexers []store.Indexer, q
 			out = append(out, r)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // bestFormat returns the highest ranked format among the files.
@@ -440,7 +474,7 @@ func (s *Service) AutoSearch(ctx context.Context, mediaID int64) (bool, error) {
 	if len(files) > 0 && !upgrade {
 		return false, nil
 	}
-	releases, err := s.search(ctx, t)
+	releases, err := s.search(ctx, t, nil)
 	if err != nil {
 		return false, err
 	}

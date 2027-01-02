@@ -47,7 +47,7 @@ func TestIRCQueueMessage(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(f.ctx, 30*time.Second)
 	defer cancel()
-	releases, err := f.s.Search(ctx, f.media.ID)
+	releases, err := f.s.Search(ctx, f.media.ID, nil)
 	f.must(err)
 	if len(releases) != 1 {
 		t.Fatalf("releases = %+v", releases)
@@ -86,7 +86,7 @@ func TestIRCEndToEnd(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(f.ctx, 30*time.Second)
 	defer cancel()
-	releases, err := f.s.Search(ctx, f.media.ID)
+	releases, err := f.s.Search(ctx, f.media.ID, nil)
 	f.must(err)
 	var guid string
 	for _, r := range releases {

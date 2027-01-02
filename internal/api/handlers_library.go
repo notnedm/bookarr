@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -329,16 +330,57 @@ func (s *Server) handleMediaReleases(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	releases, err := s.Acquisition.Search(r.Context(), m.ID)
-	if err != nil {
-		s.Logger.Warn("release search failed", "mediaId", m.ID, "error", err)
+	s.writeReleases(w, r, func(partial func([]model.ReleaseDTO)) ([]model.ReleaseDTO, error) {
+		return s.Acquisition.Search(r.Context(), m.ID, partial)
+	}, "mediaId", m.ID)
+}
+
+// writeReleases answers an interactive release search: with ?stream=1 as NDJSON
+// model.ReleaseProgress lines while indexers answer, else as one array.
+func (s *Server) writeReleases(w http.ResponseWriter, r *http.Request,
+	search func(partial func([]model.ReleaseDTO)) ([]model.ReleaseDTO, error), logArgs ...any,
+) {
+	var partial func([]model.ReleaseDTO)
+	streaming := false
+	rc := http.NewResponseController(w)
+	send := func(line model.ReleaseProgress) {
+		if !streaming {
+			streaming = true
+			h := w.Header()
+			h.Set("Content-Type", "application/x-ndjson")
+			h.Set("Cache-Control", "no-store")
+			h.Set("X-Accel-Buffering", "no") // nginx would hold lines back
+			// The write deadline must not outlive the response on a reused connection.
+			h.Set("Connection", "close")
+		}
+		if line.Releases == nil {
+			line.Releases = []model.ReleaseDTO{}
+		}
+		// A failed write means the client left, which cancels the search.
+		_ = rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
+		_ = json.NewEncoder(w).Encode(line)
+		_ = rc.Flush()
+	}
+	stream := r.URL.Query().Get("stream") == "1"
+	if stream {
+		partial = func(releases []model.ReleaseDTO) { send(model.ReleaseProgress{Releases: releases}) }
+	}
+	releases, err := search(partial)
+	switch {
+	case err != nil:
+		s.Logger.Warn("release search failed", append(logArgs, "error", err)...)
+		if streaming {
+			send(model.ReleaseProgress{Error: err.Error()})
+			return
+		}
 		writeError(w, http.StatusBadGateway, err.Error())
-		return
+	case stream:
+		send(model.ReleaseProgress{Releases: releases, Done: true})
+	case releases == nil:
+		writeJSON(w, http.StatusOK, []model.ReleaseDTO{})
+	default:
+		writeJSON(w, http.StatusOK, releases)
 	}
-	if releases == nil {
-		releases = []model.ReleaseDTO{}
-	}
-	writeJSON(w, http.StatusOK, releases)
 }
 
 func (s *Server) handleMediaSearch(w http.ResponseWriter, r *http.Request) {

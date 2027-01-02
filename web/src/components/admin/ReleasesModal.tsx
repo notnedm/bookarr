@@ -1,7 +1,6 @@
 import { ExclamationTriangleIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
-import useSWR from 'swr'
-import { api, ApiError, errorMessage } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import { MEDIA_LABELS, type MediaType, type ReleaseDTO } from '../../api/types'
 import { PackBooks } from '../book/PackBooks'
 import { Badge, ProtocolPill } from '../ui/Badge'
@@ -11,6 +10,7 @@ import { formatBytes, formatRelativeTime, languageName } from '../ui/format'
 import { ConfirmDialog, Modal } from '../ui/Modal'
 import { Table, TBody, Td, Th, THead, Tr } from '../ui/Table'
 import { useAction } from './useAction'
+import { releaseKey, useReleaseSearch } from './useReleaseSearch'
 
 interface ReleasesModalProps {
   /** API path of a book's or series' media, which has /releases and /grab below it. */
@@ -30,12 +30,7 @@ export function ReleasesModal({ open, onClose, ...props }: ReleasesModalProps) {
 }
 
 function Releases({ path, onClose }: Pick<ReleasesModalProps, 'path' | 'onClose'>) {
-  // An array key keeps revalidateAll from repeating this slow indexer search.
-  const { data, error, isValidating, mutate } = useSWR(['releases', path], () => api.get<ReleaseDTO[]>(`${path}/releases`), {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    shouldRetryOnError: false,
-  })
+  const { releases, searching, error, unsorted, sort, restart } = useReleaseSearch(path)
   const { busy, run } = useAction()
   const [rejected, setRejected] = useState<ReleaseDTO>()
   const [expired, setExpired] = useState<string>()
@@ -52,29 +47,53 @@ function Releases({ path, onClose }: Pick<ReleasesModalProps, 'path' | 'onClose'
 
   function searchAgain() {
     setExpired(undefined)
-    void mutate()
+    restart()
   }
 
-  if (isValidating) {
-    return (
-      <div className="flex flex-col items-center gap-3 py-12 text-gray-400">
-        <Spinner className="size-8" />
-        Searching indexers…
-      </div>
-    )
-  }
   if (expired) {
     return <EmptyState icon={ExclamationTriangleIcon} title={expired} action={<Button onClick={searchAgain}>Search again</Button>} />
   }
-  if (error || !data) {
-    return (
-      <EmptyState icon={ExclamationTriangleIcon} title="Search failed" description={errorMessage(error)} action={<Button onClick={() => void mutate()}>Try again</Button>} />
-    )
+  if (releases.length === 0) {
+    if (searching) {
+      return (
+        <div className="flex flex-col items-center gap-3 py-12 text-gray-400">
+          <Spinner className="size-8" />
+          Searching indexers…
+        </div>
+      )
+    }
+    if (error) {
+      return <EmptyState icon={ExclamationTriangleIcon} title="Search failed" description={error} action={<Button onClick={restart}>Try again</Button>} />
+    }
+    return <EmptyState icon={MagnifyingGlassIcon} title="No releases found" />
   }
-  if (data.length === 0) return <EmptyState icon={MagnifyingGlassIcon} title="No releases found" />
 
   return (
     <>
+      <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-gray-400 not-empty:mb-3">
+        {searching && (
+          <>
+            <Spinner className="size-4" />
+            Still searching other indexers…
+          </>
+        )}
+        {error && (
+          <>
+            Search failed: {error}
+            <Button size="sm" variant="secondary" onClick={restart}>
+              Try again
+            </Button>
+          </>
+        )}
+        {unsorted && (
+          <>
+            Later results are at the bottom.
+            <Button size="sm" variant="secondary" onClick={sort}>
+              Sort by best match
+            </Button>
+          </>
+        )}
+      </div>
       <div className="max-h-[70vh] overflow-y-auto">
         <Table>
           <THead>
@@ -91,11 +110,11 @@ function Releases({ path, onClose }: Pick<ReleasesModalProps, 'path' | 'onClose'
             </Tr>
           </THead>
           <TBody>
-            {data.map((release) => {
+            {releases.map((release) => {
               const rejections = release.rejections ?? []
               const dim = release.accepted ? '' : 'opacity-50'
               return (
-                <Tr key={`${release.indexerId}/${release.guid}`}>
+                <Tr key={releaseKey(release)}>
                   <Td className={`min-w-64 break-all ${dim}`}>
                     {release.infoUrl ? (
                       <a href={release.infoUrl} target="_blank" rel="noreferrer" className="text-white hover:underline">

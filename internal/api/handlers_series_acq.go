@@ -43,13 +43,9 @@ func (s *Server) handleSeriesReleases(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	releases, err := s.Acquisition.SearchSeries(r.Context(), id, mt)
-	if err != nil {
-		s.Logger.Warn("series search failed", "seriesId", id, "error", err)
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, releases)
+	s.writeReleases(w, r, func(partial func([]model.ReleaseDTO)) ([]model.ReleaseDTO, error) {
+		return s.Acquisition.SearchSeries(r.Context(), id, mt, partial)
+	}, "seriesId", id)
 }
 
 func (s *Server) handleSeriesSearch(w http.ResponseWriter, r *http.Request) {

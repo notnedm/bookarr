@@ -128,7 +128,7 @@ func TestSearchRejectsAndSorts(t *testing.T) {
 	f.must(f.st.CreateIndexer(f.ctx, &store.Indexer{Name: "broken", Kind: "prowlarr", BaseURL: broken.URL, Enabled: true}))
 	f.must(f.st.AddBlocklist(f.ctx, &store.BlocklistEntry{MediaID: f.media.ID, GUID: "blocked"}))
 
-	got, err := f.s.Search(f.ctx, f.media.ID)
+	got, err := f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	var order []string
 	var accepted []string
@@ -144,6 +144,58 @@ func TestSearchRejectsAndSorts(t *testing.T) {
 	}
 	if len(got) != 6 {
 		t.Errorf("duplicate not removed: %v", order)
+	}
+}
+
+func TestSearchReportsFasterIndexersFirst(t *testing.T) {
+	f := newFixture(t)
+	serve := func(guid string, wait <-chan struct{}) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-wait:
+			case <-r.Context().Done():
+				return
+			}
+			_ = json.NewEncoder(w).Encode([]any{map[string]any{
+				"guid": guid, "title": "Andy Weir - Project Hail Mary EPUB " + guid, "protocol": "torrent",
+				"seeders": 5, "size": 2 << 20, "magnetUrl": "magnet:?xt=urn:btih:" + hash,
+			}})
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	now, release := make(chan struct{}), make(chan struct{})
+	close(now)
+	// The slow indexer has the higher priority, so it sorts first once it answers.
+	f.indexer(store.Indexer{Name: "slow", Kind: "prowlarr", BaseURL: serve("slow", release), Priority: 1})
+	f.indexer(store.Indexer{Name: "fast", Kind: "prowlarr", BaseURL: serve("fast", now), Priority: 2})
+	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
+	defer cancel()
+
+	guids := func(releases []model.ReleaseDTO) (out []string) {
+		for _, r := range releases {
+			out = append(out, r.GUID)
+		}
+		return out
+	}
+	var partials [][]string
+	got, err := f.s.Search(ctx, f.media.ID, func(releases []model.ReleaseDTO) {
+		partials = append(partials, guids(releases))
+		// Grabbable already, and handed out without its link.
+		if c, err := f.s.cached(f.media.ID, releases[0].IndexerID, "fast"); err != nil || c.release.MagnetURL == "" {
+			t.Errorf("partial result not cached: %v", err)
+		}
+		if releases[0].MagnetURL != "" {
+			t.Errorf("partial result exposes its link")
+		}
+		close(release)
+	})
+	f.must(err)
+	if len(partials) != 1 || !slices.Equal(partials[0], []string{"fast"}) {
+		t.Errorf("partials = %v", partials)
+	}
+	if want := []string{"slow", "fast"}; !slices.Equal(guids(got), want) {
+		t.Errorf("final = %v", guids(got))
 	}
 }
 
@@ -249,7 +301,7 @@ func TestIRCSearchAndGrab(t *testing.T) {
 	// Not searched for ebooks.
 	f.indexer(store.Indexer{Name: "audio only", Kind: "irc", Categories: []int{3030}})
 
-	got, err := f.s.Search(f.ctx, f.media.ID)
+	got, err := f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	if want := []string{"Project Hail Mary Andy Weir"}; !slices.Equal(bot.queries, want) {
 		t.Fatalf("queries = %q", bot.queries)
@@ -262,7 +314,7 @@ func TestIRCSearchAndGrab(t *testing.T) {
 	}
 
 	client := f.client(store.DownloadClient{Name: "dcc", Kind: "irc", DownloadDir: "/data/irc", Enabled: true})
-	got, err = f.s.Search(f.ctx, f.media.ID)
+	got, err = f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	if r := rejections(got, "irc:epub"); len(r) != 0 {
 		t.Fatalf("with a client: %q", r)
@@ -305,7 +357,7 @@ func TestIndexerPriorityBreaksScoreTies(t *testing.T) {
 	f := newFixture(t)
 	low, high := f.ircIndexer("low", 20), f.ircIndexer("high", 5)
 	f.s.IRC = prioritySearch{&fakeIRC{}}
-	got, err := f.s.Search(f.ctx, f.media.ID)
+	got, err := f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	var order []int64
 	for _, r := range got {
@@ -327,7 +379,7 @@ func TestIRCBotsAreSeparateSources(t *testing.T) {
 	f.client(store.DownloadClient{Name: "dcc", Kind: "irc", DownloadDir: "/data/irc", Enabled: true})
 	f.must(f.st.AddBlocklist(f.ctx, &store.BlocklistEntry{MediaID: f.media.ID, GUID: a.GUID, SourceTitle: a.Title}))
 
-	got, err := f.s.Search(f.ctx, f.media.ID)
+	got, err := f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	if r := rejections(got, "irc:a"); !slices.Equal(r, []string{"Release is blocklisted"}) {
 		t.Errorf("blocklisted bot: %q", r)
@@ -486,7 +538,7 @@ func TestSearchHidesLinksAndGrabCached(t *testing.T) {
 	now := time.Now()
 	f.s.now = func() time.Time { return now }
 
-	got, err := f.s.Search(f.ctx, f.media.ID)
+	got, err := f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	if len(got) != 1 {
 		t.Fatalf("results = %+v", got)
@@ -685,7 +737,7 @@ func TestUsenetRejectedOnlyWithoutClient(t *testing.T) {
 	defer prowlarr.Close()
 	f.must(f.st.CreateIndexer(f.ctx, &store.Indexer{Name: "ok", Kind: "prowlarr", BaseURL: prowlarr.URL, Enabled: true}))
 
-	got, err := f.s.Search(f.ctx, f.media.ID)
+	got, err := f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	if len(got) != 1 || !slices.Equal(got[0].Rejections, []string{noUsenetClient}) {
 		t.Fatalf("without client: %+v", got)
@@ -694,7 +746,7 @@ func TestUsenetRejectedOnlyWithoutClient(t *testing.T) {
 		t.Errorf("grab: %v", err)
 	}
 	f.sabnzbd(store.DownloadClient{})
-	got, err = f.s.Search(f.ctx, f.media.ID)
+	got, err = f.s.Search(f.ctx, f.media.ID, nil)
 	f.must(err)
 	if len(got) != 1 || !got[0].Accepted {
 		t.Errorf("with client: %+v", got)

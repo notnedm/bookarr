@@ -344,7 +344,7 @@ with `POST /users` before anyone has signed in becomes the owner.
 | DELETE /library/{id}?deleteFiles=1 | MANAGE_LIBRARY | → 204 |
 | POST /library/{id}/refresh | MANAGE_LIBRARY | → `BookDTO` |
 | PUT /library/{id}/media/{mediaType} | MANAGE_LIBRARY | `{monitored, qualityProfileId, rootFolderId}` → `BookDTO` (creates the media row if missing) |
-| GET /library/{id}/media/{mediaType}/releases | MANAGE_LIBRARY | → `ReleaseDTO[]` (interactive search; `downloadUrl`/`magnetUrl` are blank) |
+| GET /library/{id}/media/{mediaType}/releases | MANAGE_LIBRARY | → `ReleaseDTO[]` (interactive search; `downloadUrl`/`magnetUrl` are blank). With `?stream=1`: NDJSON `ReleaseProgress {releases, done?, error?}`, a line each time an indexer answers with others still searching, holding every result so far, best first and grabbable; the last has `done` or `error`. A failure before the first line is the usual 502. Disconnecting cancels the search |
 | POST /library/{id}/media/{mediaType}/search | MANAGE_LIBRARY | → 202 `{started:true}` |
 | POST /library/{id}/media/{mediaType}/grab | MANAGE_LIBRARY | `{guid, indexerId}` → `DownloadDTO`; the release comes from the cached latest search results (≤2000, 30 min), else 410 `{error}` |
 | GET /library/{id}/media/{mediaType}/download | DOWNLOAD | → file stream or zip |
@@ -567,7 +567,7 @@ Config struct additions: `Auth struct{ Method string; Methods []string }`, `OIDC
 | GET /series/{foreignId} | U | → `SeriesDTO` (live metadata merged with library state; `id` set when known locally) |
 | GET /library/series?take=&skip= | U (non-managers: series with an available book) | → `Page<SeriesDTO>` (books trimmed to library books) |
 | POST /requests/batch | REQUEST | `{foreignIds: [], mediaTypes: [], kindle?: bool}` → `RequestDTO[]` (skips media already available/requested instead of 409; used by "Request series" and collection pages) |
-| GET /library/series/{id}/media/{mediaType}/releases | MANAGE_LIBRARY | → `ReleaseDTO[]` with `isPack` + `books` (series/pack search) |
+| GET /library/series/{id}/media/{mediaType}/releases | MANAGE_LIBRARY | → `ReleaseDTO[]` with `isPack` + `books` (series/pack search); `?stream=1` as for a book |
 | POST /library/series/{id}/media/{mediaType}/search | MANAGE_LIBRARY | → 202 (automatic series search) |
 | POST /library/series/{id}/media/{mediaType}/grab | MANAGE_LIBRARY | `{guid, indexerId}` → `DownloadDTO` |
 | GET /queue/{id}/files | MANAGE_LIBRARY | → `ImportReview` (§14.5) |
@@ -838,4 +838,5 @@ func (m *Manager) Client(cfg ClientConfig) downloadclient.Client
 
 - Indexers: type "IRC" shows Server, Port, TLS, "Skip certificate check" (shown with TLS), Nick, Authentication (None / NickServ / SASL; account, password), Server password, Channel, Channel key, Search bot, Search delay, plus Priority, "Search for" (Ebooks / Audiobooks checkboxes, at least one, stored as categories 7000+7020 and 3030; no category field) and Enabled. Every indexer, Prowlarr ones included, has "Download client: Any" or a compatible client. The list summary of an IRC indexer is `server · #channel`.
 - Download clients: type "IRC (built-in)" shows Name, Download folder, Priority, Remove on import (default on) and Enabled.
+- Interactive search shows results as indexers answer (`?stream=1`). Rows already shown keep their place and later ones are appended; when done, "Sort by best match" reorders them if needed.
 - Interactive search and queue show an "IRC" protocol pill; IRC releases show the bot; a queued IRC download shows its `message` in grey, not as an error. A required client that is incompatible or deleted stays selected and labelled so.
